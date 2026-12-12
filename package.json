@@ -1,0 +1,7 @@
+{
+  "name": "hear",
+  "private": true,
+  "type": "module",
+  "bin": { "hear": "./hear.ts" },
+  "dependencies": { "audiotee": "0.0.7" }
+}
