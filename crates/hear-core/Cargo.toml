@@ -1,0 +1,38 @@
+[package]
+name = "hear-core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Capture targets, sessions, normalized PCM and clip publication for hear"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.dist]
+dist = false
+
+[lib]
+name = "hear_core"
+
+[features]
+default = ["native"]
+# Native OS capture through cpal (PipeWire on Linux, Core Audio, WASAPI).
+native = ["dep:cpal", "dep:rtrb"]
+# Deterministic replay source selected by HEAR_TEST_SOURCE. Test builds only;
+# release and dist builds never enable it.
+replay = []
+
+[dependencies]
+cpal = { version = "0.18.2", features = ["pipewire"], optional = true }
+getrandom = "0.4.4"
+hound = "3.5.1"
+rtrb = { version = "0.4.1", optional = true }
+rubato = { version = "5.1.1", default-features = false, features = ["fft_resampler"] }
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

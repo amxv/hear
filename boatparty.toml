@@ -1,0 +1,55 @@
+# boatparty project configuration. Check this file in.
+# `boatparty config show --resolved --origin` prints the effective
+# configuration and where each value comes from.
+version = 1
+
+[project]
+name = "hear"
+# The docs workspace installs its own Bun dependencies with `just docs-install`.
+presets = ["rust"]
+
+[run]
+# Durable scratch for the PipeWire smoke session's runtime directory.
+state_dir = true
+
+[commands]
+test = "cargo test --locked"
+check = "just check"
+check-fast = "just check-fast"
+
+[[ensure]]
+# Build and test prerequisites: just, the native headers cpal's ALSA and
+# PipeWire hosts link against, clang for their bindgen step, and a PipeWire
+# user session (server, session manager, pulse shim and tools) for the live
+# Linux smoke capture.
+name = "system-packages"
+check = '''
+command -v just >/dev/null && command -v pw-play >/dev/null && command -v pactl >/dev/null \
+  && command -v wireplumber >/dev/null && command -v dbus-run-session >/dev/null \
+  && pkg-config --exists libpipewire-0.3 alsa && command -v clang >/dev/null \
+  && command -v ffmpeg >/dev/null
+'''
+run = '''
+set -e
+sudo apt-get update -qq
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+  just pkg-config clang libclang-dev libasound2-dev libpipewire-0.3-dev \
+  pipewire pipewire-pulse pipewire-bin wireplumber pulseaudio-utils dbus dbus-user-session \
+  ffmpeg python3
+'''
+
+[[ensure]]
+# The exact cargo-dist version dist-workspace.toml pins.
+name = "cargo-dist"
+after = "rust-toolchain"
+check = '''
+want=$(sed -n 's/^cargo-dist-version = "\(.*\)"/\1/p' dist-workspace.toml)
+command -v dist >/dev/null && dist --version | grep -q " $want$"
+'''
+run = '''
+set -e
+want=$(sed -n 's/^cargo-dist-version = "\(.*\)"/\1/p' dist-workspace.toml)
+curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/axodotdev/cargo-dist/releases/download/v$want/cargo-dist-installer.sh" \
+  | CARGO_HOME=/usr/local/cargo sh -s -- --no-modify-path
+'''
+timeout_seconds = 900
