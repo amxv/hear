@@ -75,11 +75,16 @@ impl Finished {
         self.0.status.code().unwrap()
     }
 
-    /// The one report of a successful `--json` run.
+    /// The one report of a successful `--json` recording.
     pub fn report(&self) -> Value {
+        self.result("report")
+    }
+
+    /// The one result of a successful `--json` run, as `shape` in the schema.
+    pub fn result(&self, shape: &str) -> Value {
         assert_eq!(self.status(), 0, "{}", self.stderr());
         assert_eq!(self.stderr(), "");
-        only_line("report", self.stdout())
+        only_line(shape, self.stdout())
     }
 
     /// The one error of a failed `--json` run.
@@ -100,6 +105,20 @@ impl Finished {
             .map(|line| parse("event", line))
             .collect()
     }
+}
+
+/// Runs the installed FFmpeg to make or decode a fixture.
+pub fn ffmpeg(args: &[&str]) {
+    let run = Command::new("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-y"])
+        .args(args)
+        .output()
+        .expect("the file tests need ffmpeg on the PATH");
+    assert!(
+        run.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&run.stderr)
+    );
 }
 
 fn only_line(shape: &str, text: &str) -> Value {

@@ -8,19 +8,29 @@ where things live, the contracts to preserve and how to verify a change.
 - `crates/hear-core`: everything about audio. It knows nothing about arguments,
   terminals or JSON framing.
   - `session.rs`, `target.rs`, `block.rs`: the capture contract every platform
-    implements.
-  - `native.rs`: the only module that names the capture library.
+    implements, including the rule for idle sources.
+  - `catalog.rs`: outputs and applications, and how a name or ID finds one.
+  - `native/`: the only place that names the capture library. `mod.rs` and
+    `reader.rs` are shared, and `linux.rs`, `macos.rs` and `windows.rs` hold what
+    is particular to one system.
   - `replay.rs`: the deterministic source for tests, behind the `replay` feature.
-  - `normalize.rs`, `levels.rs`, `writer.rs`, `publish.rs`, `record.rs`: source
-    frames to 48 kHz PCM16, measurements, WAV files, safe publication, and the
-    recorder that joins them.
-- `src/`: the `hear` command. `cli.rs` parses, `commands/` adapts, `output.rs`
-  prints every byte of text, JSON and events.
+  - `normalize.rs`, `levels.rs`, `record.rs`: source frames to 48 kHz PCM16,
+    measurements and the recorder.
+  - `sink.rs`, `writer.rs`, `publish.rs`: saving PCM as WAV files or through an
+    encoder, and safe publication. Every command that saves captured audio uses
+    `Destination` and `Sink`.
+  - `media/`: `info`, `cut`, `convert` and compressed recording. Codec options are
+    in `format.rs` only, and only this module starts other programs.
+- `src/`: the `hear` command. `cli.rs` parses, `commands/` adapts, `events.rs`
+  defines the shapes of live commands, `text.rs` words the text for people and
+  `output.rs` prints every byte.
 - `schemas/hear-v1.schema.json`: the public JSON contract. Tests validate real
   output against it, so change both together.
 - `tests/`: the real binary run against the replay source.
   `tests/support` is shared by every integration test file.
-- `scripts/test-host/`: live capture tests in a private PipeWire session.
+- `scripts/test-host/`: live capture tests. `harness.py` and `audio.py` serve every
+  system, and the `linux` files run in a private PipeWire session.
+- `scripts/bench/`: measurements to repeat on one machine.
 - `docs/`: a separate Astro/ZueDocs workspace with its own Bun lockfile.
 - `hear.ts`, `mac.ts`, `audio.ts`, `audio.test.ts`, `package.json`, `bun.lock`:
   the previous CLI, kept only until the Rust one is installed. Do not extend or
@@ -36,11 +46,21 @@ where things live, the contracts to preserve and how to verify a change.
   loss is reported at its position.
 - The default output is resolved once, when the session opens. A later change of
   default does not move the recording. A removed device ends it.
+- An idle target delivers silence, so positions follow the clock. That silence
+  reaches only as far as the target and the audio service were confirmed alive.
+  Silence therefore always means "played nothing". A target that is gone is
+  `target_lost`, and one that cannot be confirmed runs into the time limit.
+- An application is one process and its children, pinned by process ID and start
+  time. A name must match exactly one running application.
 - A recording is complete or it does not exist. Files are staged privately and
   published without replacing anything.
 - Capture never widens. An unsupported or lost target is an error, and no input
   device is ever opened.
+- One FFmpeg process makes all parts of a cut, and WAV files are read without
+  ffprobe. FFmpeg gets argument lists and may open local files only.
 - Error codes, exit statuses and JSON fields are stable. Add, do not rename.
+  `--events` ends with one `complete` or `error`, and `complete` carries the fields
+  of the `--json` result.
 
 ## Decisions
 
@@ -61,8 +81,16 @@ where things live, the contracts to preserve and how to verify a change.
   ALSA into the binary. flexaudio 0.8.2 also links PipeWire, matches apps by process
   ID alone, captures one process rather than its tree on macOS, and brings
   microphone and noise removal code.
-- WAV writing uses hound and rate conversion uses rubato. Recording starts no
-  other program.
+- WAV writing uses hound and rate conversion uses rubato. Recording to WAV starts
+  no other program.
+- hear fills idle time itself. The capture library can do it (`silence_on_idle`),
+  but it does not notice a dead audio service and drops time when it falls behind.
+- FFmpeg runs without `-xerror`. With it, FFmpeg 6.1 stops at damaged input and
+  still reports success, which leaves a short file. Without it the rest is
+  decoded and hear passes the complaint on as `warning`.
+- Cuts use `aresample=async=1:first_pts=0`, so audio that begins later than its
+  file keeps its place. On other files it changes no sample.
+- lofty reads the tags of WAV files, to save an ffprobe per file.
 - Automatic files hold 540 s in mono or 270 s in stereo, which keeps each under
   the 50 MiB limit of the model listener.
 - `unsafe_code` is forbidden in both packages.
@@ -74,12 +102,12 @@ Rust is built on Linux only, through boatparty when you work on a Mac:
 ```bash
 boatparty run check-fast    # format and lint
 boatparty run check         # also macOS and Windows lints and every test
-boatparty run linux-smoke   # real capture from a private PipeWire session
+boatparty run linux-smoke   # real capture and selection in a private PipeWire session
 boatparty run mac           # a macOS binary, then `boatparty fetch` it
 ```
 
 On Linux run the `just` recipes of the same names. No audio library is needed to
-build.
+build. The file tests need FFmpeg with its usual encoders.
 
 Test builds read `HEAR_TEST_SOURCE`, documented in `replay.rs`. Release builds
 do not contain it. To measure an optimized build with it, use

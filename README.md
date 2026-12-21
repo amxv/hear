@@ -5,18 +5,21 @@ Record what your computer is playing, from a terminal or an agent.
 ```sh
 hear                      # record the next 10 seconds, print the file path
 hear 5 --json             # record 5 seconds, print one JSON object
-hear record 30 take.wav   # record 30 seconds to take.wav
-hear 3 --events           # say when the source is ready, then record
+hear 5 --app Music        # record only what one application plays
+hear record 30 take.mp3   # record 30 seconds to take.mp3
+hear cut mix.flac 1:05 1:12 hook.wav
 ```
 
 hear is being rebuilt as a native Rust program and has no release yet. Today it
-records the default output to WAV. Editing, app selection, live tools and
+records outputs and applications, and cuts and converts files. Live tools and
 playback details come next.
 
 ## Recording
 
 Recordings run from 0.01 to 1200 seconds, in seconds or `[HH:]MM:SS`. They are
 48 kHz PCM16 WAV, mono unless you pass `--stereo`. No other program is needed.
+Name an output such as `take.mp3` to record in another format through
+[FFmpeg](https://ffmpeg.org).
 
 Without an output path, files go to the temporary directory, readable only by
 you, and stay there until you remove them. Recordings longer than 9 minutes
@@ -27,6 +30,34 @@ hear never replaces an existing file.
 A recording stays on the output that was the default when it started. It either
 finishes completely or saves nothing. Silence, lost audio, a removed output and
 Ctrl-C all end it with a specific error.
+
+### Choosing what to record
+
+```sh
+hear devices              # outputs and their IDs
+hear apps                 # applications using audio
+hear 5 --device ID
+hear 5 --app Music
+hear 5 --pid 4217
+```
+
+`--app` and `--pid` record one application with its child processes and nothing
+else. The application may be quiet when you start: the time until it plays is
+silence in the file. If it exits, the recording ends with `target_lost`.
+
+## Files
+
+```sh
+hear info take.wav
+hear cut mix.flac 1:05 1:12.5 hook.mp3
+hear cut mix.flac 0 2 a.wav 1:05 1:07 b.wav 3:20 3:22 c.wav
+hear convert take.wav take.mp3
+```
+
+These read any audio or video file that your FFmpeg can and write wav, mp3, m4a,
+aac, flac, ogg, opus, webm and aiff. One command can cut up to eight parts with a
+single FFmpeg process, which is faster than a command for each. If one part
+fails, none is saved.
 
 ## For scripts and agents
 
@@ -53,12 +84,13 @@ shapes are in [schemas/hear-v1.schema.json](schemas/hear-v1.schema.json).
 
 | Platform | Default output | One app |
 |---|---|---|
-| Linux with PipeWire | Tested on Ubuntu 24.04 with virtual outputs | Not yet |
-| macOS 14.2 or later | Compiles, capture untested | Not yet |
-| Windows | Compiles, capture untested | Not yet |
+| Linux with PipeWire | Tested on Ubuntu 24.04 with virtual outputs | Tested on Ubuntu 24.04 with virtual outputs |
+| macOS 14.2 or later | Compiles, capture untested | Compiles, capture untested |
+| Windows | Compiles, capture untested | Compiles, capture untested |
 
 Linux needs PipeWire 0.3.65 or later, which current desktop distributions
-include. hear finds it when you record, and says so if it is missing.
+include. hear finds it when you record, and says so if it is missing. FFmpeg and
+ffprobe are found the same way, only by the commands that need them.
 
 ## Development
 

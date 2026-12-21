@@ -216,17 +216,21 @@ fn malformed_arguments_are_usage_errors() {
 }
 
 #[test]
-fn unsupported_requests_are_explicit() {
+fn usage_errors_point_to_the_right_help() {
     let sandbox = Sandbox::new();
-    for args in [
-        &["1", "--app", "Music", "--json"][..],
-        &["1", "--device", "speakers", "--json"],
-        &["1", "--pid", "42", "--json"],
-        &["record", "1", "take.mp3", "--json"],
+    for (args, hint) in [
+        (&["cut", "a.wav", "--json"][..], "Run `hear cut --help`."),
+        (&["5", "--bogus", "--json"], "Run `hear record --help`."),
+        (&["nope", "--json"], "Run `hear --help`."),
     ] {
-        sandbox.run("", args).error("unsupported", 1);
+        let error = sandbox.run("", args).error("invalid_input", 2);
+        assert_eq!(error["hint"], hint);
     }
-    assert!(sandbox.files().is_empty());
+    for command in ["devices", "apps", "info", "cut", "convert"] {
+        let help = sandbox.run("", &[command, "--help"]);
+        assert_eq!((help.status(), help.stderr()), (0, ""));
+        assert!(help.stdout().contains("--json"));
+    }
 }
 
 #[test]
@@ -282,13 +286,15 @@ fn ready_precedes_the_first_frame() {
 #[test]
 fn closed_event_reader_stops_the_recording() {
     let sandbox = Sandbox::new();
+    // Closed before hear starts, so its first event already fails.
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
     let mut child = sandbox
-        .hear("pace=realtime,start_delay_ms=300", &["1", "--events"])
-        .stdout(Stdio::piped())
+        .hear("pace=realtime", &["1", "--events"])
+        .stdout(writer)
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    drop(child.stdout.take());
     let mut stderr = String::new();
     child
         .stderr

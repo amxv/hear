@@ -3,7 +3,9 @@
 
 pub mod cli;
 pub mod commands;
+pub mod events;
 pub mod output;
+pub mod text;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -12,6 +14,7 @@ use clap::Parser;
 use clap::error::ErrorKind;
 
 use cli::{Cli, Command};
+use hear_core::ErrorCode;
 use output::Output;
 
 /// Runs one invocation and returns its exit status.
@@ -27,14 +30,43 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     match cli.command {
         Command::Record(args) => {
             let output = Output::new(args.format.json, args.format.events);
-            finish(&output, commands::record::run(&args, &output))
+            finish(output, commands::record::run(&args, output))
+        }
+        Command::Devices(args) => {
+            let output = Output::new(args.json, false);
+            finish(output, commands::targets::devices(output))
+        }
+        Command::Apps(args) => {
+            let output = Output::new(args.json, false);
+            finish(output, commands::targets::applications(output))
+        }
+        Command::Info(args) => {
+            let output = Output::new(args.json, false);
+            finish(output, commands::media::info(&args, output))
+        }
+        Command::Cut(args) => {
+            let output = Output::new(args.json, false);
+            finish(output, commands::media::cut(&args, output))
+        }
+        Command::Convert(args) => {
+            let output = Output::new(args.json, false);
+            finish(output, commands::media::convert(&args, output))
         }
     }
 }
 
-fn finish(output: &Output, result: hear_core::Result<()>) -> ExitCode {
+/// How a command that could do its work ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    Success,
+    /// An assertion was tested and is false. Its verdict is already printed.
+    Negative,
+}
+
+fn finish(output: Output, result: hear_core::Result<Outcome>) -> ExitCode {
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(Outcome::Success) => ExitCode::SUCCESS,
+        Ok(Outcome::Negative) => ExitCode::from(ErrorCode::NegativeVerdict.exit_status()),
         Err(error) => {
             output.failure(&error);
             ExitCode::from(error.exit_status())
@@ -60,5 +92,5 @@ fn usage(args: &[OsString], error: &clap::Error) -> ExitCode {
             ExitCode::from(2)
         };
     }
-    finish(&output, Err(cli::usage_error(error)))
+    finish(output, Err(cli::usage_error(args, error)))
 }

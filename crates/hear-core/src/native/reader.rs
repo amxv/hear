@@ -1,0 +1,410 @@
+//! The thread between the capture library and the consumer of a session.
+//!
+//! The library's queue holds a few milliseconds. This thread empties it into a
+//! bounded channel holding several seconds, so a slow disk cannot lose frames,
+//! and applies the idle rule of [`crate::session`].
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::time::{Duration, Instant};
+
+use crate::block::{AudioBlock, StreamFormat};
+use crate::error::{ErrorCode, HearError, Result};
+
+/// Blocks held for a slow consumer: at least four seconds of audio.
+pub(super) const QUEUED_BLOCKS: usize = 200;
+/// How far delivery may fall behind the clock before the source counts as idle.
+/// Longer than any buffer of the three audio systems.
+const IDLE_AFTER: Duration = Duration::from_millis(200);
+/// Idle time left undelivered for audio that is already on its way.
+const IDLE_MARGIN: Duration = Duration::from_millis(50);
+/// How often an idle target is checked.
+const CHECK_INTERVAL: Duration = Duration::from_millis(250);
+
+/// What the reader thread sends. Losses and the final error keep their place
+/// among the blocks.
+pub(super) enum Message {
+    Block(AudioBlock),
+    Loss { at_frame: u64, frames: Option<u64> },
+    Failed(HearError),
+}
+
+/// An opened source as the reader sees it.
+pub(super) trait Source: Send {
+    /// Waits a short time for audio and replaces `samples` with it.
+    fn read(&mut self, samples: &mut Vec<f32>) -> Read;
+}
+
+/// What one read brought besides samples.
+#[derive(Default)]
+pub(super) struct Read {
+    /// Frames lost after the samples: `Some(None)` when their number is unknown.
+    pub lost: Option<Option<u64>>,
+    /// The source delivers nothing further, and why.
+    pub end: Option<HearError>,
+}
+
+/// Confirms that a target still exists and its audio service answers. It may
+/// take long, so it runs on a thread of its own.
+pub(super) type Check = Arc<dyn Fn() -> Result<()> + Send + Sync>;
+
+pub(super) struct Reader<S> {
+    pub source: S,
+    pub format: StreamFormat,
+    pub queue: Queue,
+    pub check: Check,
+    pub stop: Arc<AtomicBool>,
+}
+
+impl<S: Source> Reader<S> {
+    pub(super) fn run(mut self) {
+        let mut idle = Idle::new(self.format.sample_rate, Arc::clone(&self.check));
+        let mut samples = Vec::new();
+        while !self.stop.load(Ordering::Acquire) {
+            samples.clear();
+            let read = self.source.read(&mut samples);
+            let frames = samples.len() as u64 / u64::from(self.format.channels);
+            let silence = if frames > 0 {
+                Ok(idle.resumed(frames, self.queue.position))
+            } else {
+                idle.waiting(self.queue.position)
+            };
+            match silence {
+                Ok(silence) => self.queue.silence(self.format, silence),
+                Err(error) => return self.queue.finish(error),
+            }
+            if frames > 0 {
+                self.queue.block(self.format, samples.clone());
+            }
+            if let Some(frames) = read.lost {
+                self.queue.loss(frames);
+            }
+            if let Some(error) = read.end {
+                return self.queue.finish(error);
+            }
+        }
+    }
+}
+
+/// Decides how many frames of silence stand for time in which a live target
+/// delivered nothing.
+struct Idle {
+    rate: u32,
+    /// The moment of frame zero.
+    origin: Instant,
+    check: Check,
+    /// Set while the source counts as idle.
+    idle: bool,
+    next_check: Instant,
+    /// The check in progress and when it started.
+    pending: Option<(Instant, Receiver<Result<()>>)>,
+}
+
+impl Idle {
+    fn new(rate: u32, check: Check) -> Self {
+        let now = Instant::now();
+        Idle {
+            rate,
+            origin: now,
+            check,
+            idle: false,
+            next_check: now,
+            pending: None,
+        }
+    }
+
+    /// Frames missing between `position` and the clock at `moment`.
+    fn behind(&self, moment: Instant, position: u64) -> u64 {
+        let elapsed = moment.saturating_duration_since(self.origin);
+        ((elapsed.as_secs_f64() * f64::from(self.rate)) as u64).saturating_sub(position)
+    }
+
+    /// Audio arrived. It proves the target alive, so the rest of an idle time
+    /// before it is silence.
+    fn resumed(&mut self, frames: u64, position: u64) -> u64 {
+        self.pending = None;
+        if !std::mem::take(&mut self.idle) {
+            return 0;
+        }
+        self.behind(Instant::now(), position + frames)
+    }
+
+    /// Nothing arrived. Returns the silence confirmed since the last call, or
+    /// why the target is gone.
+    fn waiting(&mut self, position: u64) -> Result<u64> {
+        let now = Instant::now();
+        if !self.idle {
+            let limit = IDLE_AFTER.as_secs_f64() * f64::from(self.rate);
+            if (self.behind(now, position) as f64) < limit {
+                return Ok(0);
+            }
+            self.idle = true;
+            self.next_check = now;
+        }
+        if let Some((started, answer)) = &self.pending
+            && let Ok(result) = answer.try_recv()
+        {
+            let confirmed = *started;
+            self.pending = None;
+            result?;
+            let until = confirmed.checked_sub(IDLE_MARGIN).unwrap_or(confirmed);
+            return Ok(self.behind(until, position));
+        }
+        if self.pending.is_none() && now >= self.next_check {
+            self.next_check = now + CHECK_INTERVAL;
+            let (sender, answer) = sync_channel(1);
+            let check = Arc::clone(&self.check);
+            std::thread::Builder::new()
+                .name("hear-check".to_owned())
+                .spawn(move || {
+                    let _ = sender.send(check());
+                })
+                .map_err(|error| HearError::io("Cannot check the source", &error))?;
+            self.pending = Some((now, answer));
+        }
+        Ok(0)
+    }
+}
+
+/// The sending end of the channel. When the consumer falls behind, whole
+/// blocks are dropped and counted, never waited for.
+pub(super) struct Queue {
+    sender: SyncSender<Message>,
+    position: u64,
+    lost: u64,
+    /// The pending loss includes an unknown number of frames.
+    uncounted: bool,
+}
+
+impl Queue {
+    pub(super) fn new(sender: SyncSender<Message>) -> Self {
+        Queue {
+            sender,
+            position: 0,
+            lost: 0,
+            uncounted: false,
+        }
+    }
+
+    fn block(&mut self, format: StreamFormat, samples: Vec<f32>) {
+        let frames = samples.len() as u64 / u64::from(format.channels);
+        if self.lost > 0 || self.uncounted {
+            let message = Message::Loss {
+                at_frame: self.position - self.lost,
+                frames: (!self.uncounted).then_some(self.lost),
+            };
+            if self.sender.try_send(message).is_err() {
+                self.drop_frames(frames);
+                return;
+            }
+            self.lost = 0;
+            self.uncounted = false;
+        }
+        let message = Message::Block(AudioBlock {
+            format,
+            start_frame: self.position,
+            samples,
+        });
+        match self.sender.try_send(message) {
+            Ok(()) => self.position += frames,
+            Err(TrySendError::Full(_)) => self.drop_frames(frames),
+            // The session is stopping.
+            Err(TrySendError::Disconnected(_)) => {}
+        }
+    }
+
+    /// Delivers `frames` of silence in blocks of at most 100 ms.
+    fn silence(&mut self, format: StreamFormat, mut frames: u64) {
+        let longest = u64::from(format.sample_rate / 10).max(1);
+        while frames > 0 {
+            let now = frames.min(longest);
+            self.block(
+                format,
+                vec![0.0; now as usize * usize::from(format.channels)],
+            );
+            frames -= now;
+        }
+    }
+
+    fn drop_frames(&mut self, frames: u64) {
+        self.position += frames;
+        self.lost += frames;
+    }
+
+    /// Records a loss the library reported at the current position.
+    fn loss(&mut self, frames: Option<u64>) {
+        let message = Message::Loss {
+            at_frame: self.position,
+            frames,
+        };
+        self.position += frames.unwrap_or(0);
+        // A full channel reports this together with its own loss.
+        if self.sender.try_send(message).is_err() {
+            self.lost += frames.unwrap_or(0);
+            self.uncounted |= frames.is_none();
+        }
+    }
+
+    /// Sends the last message, waiting for room. A stopping session drops its
+    /// receiver, which ends the wait.
+    fn finish(&mut self, error: HearError) {
+        let _ = self.sender.send(Message::Failed(error));
+    }
+}
+
+pub(super) fn broken(reason: impl std::fmt::Display) -> HearError {
+    HearError::new(
+        ErrorCode::BrokenSource,
+        format!("Audio capture failed: {reason}"),
+    )
+    .with_hint("Check the output device and retry.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::block::SampleFormat;
+
+    const FORMAT: StreamFormat = StreamFormat {
+        sample_rate: 1000,
+        channels: 2,
+        sample_format: SampleFormat::F32,
+    };
+
+    fn start_of(message: Message) -> u64 {
+        match message {
+            Message::Block(block) => block.start_frame,
+            Message::Loss { at_frame, .. } => panic!("loss at {at_frame}"),
+            Message::Failed(error) => panic!("{error}"),
+        }
+    }
+
+    #[test]
+    fn a_slow_consumer_sees_its_loss_in_place() {
+        let (sender, receiver) = sync_channel(2);
+        let mut queue = Queue::new(sender);
+        for _ in 0..5 {
+            queue.block(FORMAT, vec![0.5; 20]);
+        }
+        assert_eq!(start_of(receiver.try_recv().unwrap()), 0);
+        assert_eq!(start_of(receiver.try_recv().unwrap()), 10);
+        assert!(receiver.try_recv().is_err());
+        queue.block(FORMAT, vec![0.5; 20]);
+        assert!(matches!(
+            receiver.try_recv().unwrap(),
+            Message::Loss {
+                at_frame: 20,
+                frames: Some(30)
+            }
+        ));
+        assert_eq!(start_of(receiver.try_recv().unwrap()), 50);
+    }
+
+    #[test]
+    fn a_source_loss_advances_the_position() {
+        let (sender, receiver) = sync_channel(8);
+        let mut queue = Queue::new(sender);
+        queue.block(FORMAT, vec![0.5; 20]);
+        queue.loss(Some(7));
+        queue.block(FORMAT, vec![0.5; 20]);
+        queue.finish(broken("test"));
+        assert_eq!(start_of(receiver.try_recv().unwrap()), 0);
+        assert!(matches!(
+            receiver.try_recv().unwrap(),
+            Message::Loss {
+                at_frame: 10,
+                frames: Some(7)
+            }
+        ));
+        assert_eq!(start_of(receiver.try_recv().unwrap()), 17);
+        assert!(matches!(receiver.try_recv().unwrap(), Message::Failed(_)));
+    }
+
+    /// Plays between two moments of its life and delivers nothing otherwise.
+    struct Player {
+        opened: Instant,
+        plays: std::ops::Range<u64>,
+        delivered: u64,
+    }
+
+    impl Source for Player {
+        fn read(&mut self, samples: &mut Vec<f32>) -> Read {
+            std::thread::sleep(Duration::from_millis(10));
+            let now = self.opened.elapsed().as_millis() as u64;
+            if now >= self.plays.start && self.delivered < self.plays.end {
+                let from = self.delivered.max(self.plays.start);
+                let to = now.min(self.plays.end);
+                samples.resize((to - from) as usize * 2, 0.5);
+                self.delivered = to;
+            }
+            Read::default()
+        }
+    }
+
+    /// Runs a player for `millis` and returns every message.
+    fn play(plays: std::ops::Range<u64>, millis: u64, check: Check) -> Vec<Message> {
+        let (sender, receiver) = sync_channel(QUEUED_BLOCKS);
+        let stop = Arc::new(AtomicBool::new(false));
+        let reader = Reader {
+            source: Player {
+                opened: Instant::now(),
+                plays,
+                delivered: 0,
+            },
+            format: FORMAT,
+            queue: Queue::new(sender),
+            check,
+            stop: Arc::clone(&stop),
+        };
+        let thread = std::thread::spawn(move || reader.run());
+        std::thread::sleep(Duration::from_millis(millis));
+        stop.store(true, Ordering::Release);
+        thread.join().unwrap();
+        receiver.iter().collect()
+    }
+
+    /// One value per frame, after checking that the blocks are contiguous.
+    fn timeline(messages: Vec<Message>) -> Vec<f32> {
+        let mut frames = Vec::new();
+        for message in messages {
+            let Message::Block(block) = message else {
+                panic!("only blocks expected");
+            };
+            assert_eq!(block.start_frame, frames.len() as u64);
+            frames.extend(block.samples.iter().step_by(2));
+        }
+        frames
+    }
+
+    #[test]
+    fn a_live_idle_target_delivers_silence_on_time() {
+        // One frame is one millisecond.
+        let frames = timeline(play(700..1000, 1600, Arc::new(|| Ok(()))));
+        let onset = frames.iter().position(|&sample| sample != 0.0).unwrap();
+        assert!((680..=760).contains(&onset), "onset at {onset}");
+        assert_eq!(frames.iter().filter(|&&sample| sample != 0.0).count(), 300);
+        assert!((1200..=1600).contains(&frames.len()), "{}", frames.len());
+    }
+
+    #[test]
+    fn silence_is_never_invented_without_an_answer() {
+        let hung = || {
+            std::thread::sleep(Duration::from_secs(60));
+            Ok(())
+        };
+        let frames = timeline(play(0..200, 900, Arc::new(hung)));
+        assert_eq!(frames.len(), 200);
+    }
+
+    #[test]
+    fn a_vanished_target_ends_the_source() {
+        let lost = || Err(HearError::new(ErrorCode::TargetLost, "gone"));
+        let mut messages = play(0..200, 900, Arc::new(lost));
+        let Some(Message::Failed(error)) = messages.pop() else {
+            panic!("expected a failure");
+        };
+        assert_eq!(error.code, ErrorCode::TargetLost);
+        assert_eq!(timeline(messages).len(), 200);
+    }
+}

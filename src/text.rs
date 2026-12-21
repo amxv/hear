@@ -1,0 +1,193 @@
+//! Text for people. Files come first, one absolute path per line.
+
+use std::collections::BTreeMap;
+
+use hear_core::media::Exported;
+use hear_core::{Application, CaptureReport, Clip, Device, HearError, MediaInfo};
+
+pub fn recording(report: &CaptureReport) -> String {
+    let mut text = paths(&report.clips);
+    let bytes = report.clips.iter().map(|clip| clip.bytes).sum();
+    let mut summary = vec![format!("{:.3} s", report.seconds), size(bytes)];
+    if report.clips.len() > 1 {
+        summary.insert(0, format!("{} files", report.clips.len()));
+    }
+    if let Some(clip) = report.clips.first() {
+        summary.push(sound(clip.sample_rate, clip.channels, &clip.codec));
+    }
+    let peak = report
+        .levels
+        .channels
+        .iter()
+        .filter_map(|channel| channel.peak_dbfs)
+        .reduce(f64::max);
+    if let Some(peak) = peak {
+        summary.push(format!("peak {peak:.1} dBFS"));
+    }
+    line(&mut text, &summary.join(" · "));
+    if report.levels.mono_cancellation && report.clips.iter().all(|clip| clip.channels == 1) {
+        line(
+            &mut text,
+            "The channels largely cancel in mono. Retry with --stereo.",
+        );
+    }
+    text
+}
+
+/// Cut and converted files. Several are described in the order of their paths.
+pub fn exported(saved: &Exported) -> String {
+    let clips = &saved.clips;
+    let mut text = paths(clips);
+    for (index, clip) in clips.iter().enumerate() {
+        let mut summary = format!(
+            "{:.3} s · {} · {}",
+            clip.seconds,
+            size(clip.bytes),
+            sound(clip.sample_rate, clip.channels, &clip.codec)
+        );
+        if clips.len() > 1 {
+            summary = format!("{}. {summary}", index + 1);
+        }
+        line(&mut text, &summary);
+    }
+    if let Some(clip) = clips.first() {
+        text.push_str(&title(&clip.tags));
+    }
+    if let Some(warning) = &saved.warning {
+        line(&mut text, &format!("warning: {warning}"));
+    }
+    text
+}
+
+pub fn info(info: &MediaInfo) -> String {
+    let mut text = format!("{}\n", info.path.display());
+    let mut summary = vec![
+        size(info.bytes),
+        sound(info.sample_rate, info.channels, &info.codec),
+    ];
+    if let Some(seconds) = info.seconds {
+        summary.insert(0, format!("{seconds:.3} s"));
+    }
+    line(&mut text, &summary.join(" · "));
+    text.push_str(&title(&info.tags));
+    text
+}
+
+pub fn devices(devices: &[Device]) -> String {
+    if devices.is_empty() {
+        return "There are no output devices.\n".to_owned();
+    }
+    let rows = devices.iter().map(|device| {
+        let mark = if device.default { " (default)" } else { "" };
+        [device.id.clone(), format!("{}{mark}", device.name)]
+    });
+    table(["ID", "NAME"], rows.collect())
+}
+
+pub fn applications(applications: &[Application]) -> String {
+    if applications.is_empty() {
+        return "No application is using audio.\n".to_owned();
+    }
+    let rows = applications.iter().map(|application| {
+        let mark = if application.playing {
+            " (playing)"
+        } else {
+            ""
+        };
+        [
+            application.pid.to_string(),
+            format!("{}{mark}", application.name),
+        ]
+    });
+    table(["PID", "NAME"], rows.collect())
+}
+
+pub fn failure(error: &HearError) -> String {
+    let mut text = format!("hear: {error}\n");
+    if let Some(hint) = &error.hint {
+        line(&mut text, &format!("hint: {hint}"));
+    }
+    for path in &error.committed {
+        line(&mut text, &format!("saved: {}", path.display()));
+    }
+    text
+}
+
+fn line(text: &mut String, line: &str) {
+    text.push_str(line);
+    text.push('\n');
+}
+
+fn paths(clips: &[Clip]) -> String {
+    clips
+        .iter()
+        .map(|clip| format!("{}\n", clip.path.display()))
+        .collect()
+}
+
+/// Two columns, the first padded to its widest entry.
+fn table(header: [&str; 2], rows: Vec<[String; 2]>) -> String {
+    let width = rows
+        .iter()
+        .map(|[first, _]| first.chars().count())
+        .chain([header[0].len()])
+        .max()
+        .unwrap_or_default();
+    let mut text = format!("{:width$}  {}\n", header[0], header[1]);
+    for [first, second] in rows {
+        text.push_str(&format!("{first:width$}  {second}\n"));
+    }
+    text
+}
+
+fn title(tags: &BTreeMap<String, String>) -> String {
+    let parts: Vec<&str> = ["title", "artist", "album"]
+        .iter()
+        .filter_map(|tag| tags.get(*tag))
+        .map(String::as_str)
+        .collect();
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n", parts.join(" · "))
+    }
+}
+
+fn sound(sample_rate: u32, channels: u16, codec: &str) -> String {
+    let channels = match channels {
+        1 => "mono".to_owned(),
+        2 => "stereo".to_owned(),
+        count => format!("{count} channels"),
+    };
+    format!("{sample_rate} Hz · {channels} · {codec}")
+}
+
+fn size(bytes: u64) -> String {
+    let kib = bytes as f64 / 1024.0;
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if kib < 1024.0 {
+        format!("{kib:.1} KiB")
+    } else {
+        format!("{:.1} MiB", kib / 1024.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_and_tables() {
+        assert_eq!(size(512), "512 B");
+        assert_eq!(size(1_572_864), "1.5 MiB");
+        let rows = vec![
+            ["7".to_owned(), "a".to_owned()],
+            ["42000".to_owned(), "b".to_owned()],
+        ];
+        assert_eq!(
+            table(["PID", "NAME"], rows),
+            "PID    NAME\n7      a\n42000  b\n"
+        );
+    }
+}

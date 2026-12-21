@@ -10,9 +10,9 @@ pub enum TargetSelector {
     DefaultOutput,
     /// A named output device by stable identifier.
     Device(String),
-    /// An application by unique name match.
+    /// The only application with this name, see [`crate::catalog`].
     Application(String),
-    /// An application by process ID.
+    /// A process, with its children, by process ID.
     Pid(u32),
 }
 

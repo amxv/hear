@@ -57,8 +57,8 @@ jobs:
           toolchain: 1.100.1
           components: clippy,rustfmt
 
-      - name: Install just
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq just
+      - name: Install just and FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq just ffmpeg
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2

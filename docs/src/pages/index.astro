@@ -15,8 +15,16 @@ const proofPoints = [
     body: "Lost audio, silence and interruptions are errors. A file that exists is a complete recording."
   },
   {
+    title: "One application at a time",
+    body: "Name an application to record it alone. It can start playing long after hear starts listening."
+  },
+  {
     title: "Sized for listening models",
     body: "Long recordings become consecutive files under 50 MiB each, with every sample kept."
+  },
+  {
+    title: "Several clips at once",
+    body: "One command cuts up to eight parts from a file, each on the exact time you name, and saves all of them or none."
   },
   {
     title: "Nothing in the background",
@@ -48,8 +56,8 @@ const proofPoints = [
       <p class="hero__panel-label">Try it</p>
       <div class="hero__terminal">
         <span>$ hear 5</span>
-        <span>$ hear 5 --json</span>
-        <span>$ hear record 30 take.wav</span>
+        <span>$ hear 5 --app Music</span>
+        <span>$ hear cut mix.flac 1:05 1:12 hook.mp3</span>
         <span>$ hear 3 --events</span>
       </div>
     </aside>

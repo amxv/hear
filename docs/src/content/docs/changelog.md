@@ -11,3 +11,6 @@ Keep the newest release first. Describe user-visible behavior and important inst
 ## Unreleased
 
 - Record the default output to WAV with `hear`, `hear SECONDS` and `hear record`, with JSON and event output.
+- Record one output with `--device`, or one application with `--app` or `--pid`. List them with `hear devices` and `hear apps`.
+- Record straight to MP3, M4A, FLAC and other formats with FFmpeg.
+- Describe, cut and convert files with `hear info`, `hear cut` and `hear convert`. One command cuts up to eight parts.

@@ -1,10 +1,12 @@
 //! Stable error codes and the error value every operation returns.
 
 use std::fmt;
+use std::ops::Deref;
 use std::path::PathBuf;
 
 use serde::Serialize;
 
+use crate::catalog::Application;
 use crate::target::CaptureTarget;
 
 /// Stable machine-readable failure codes. The snake_case names are part of
@@ -30,7 +32,7 @@ pub enum ErrorCode {
     Silence,
     /// The source armed but never delivered a frame.
     NoFrames,
-    /// The source reported lost frames.
+    /// The source lost frames.
     Discontinuity,
     /// A deadline passed before the requested condition occurred.
     Timeout,
@@ -44,6 +46,12 @@ pub enum ErrorCode {
     IoError,
     /// A completed assertion observed a negative result. Exit status 3.
     NegativeVerdict,
+    /// A snapshot asked for more history than a watch holds.
+    InsufficientHistory,
+    /// No watch is running for this user.
+    NotWatching,
+    /// This user already runs a watch.
+    AlreadyWatching,
     /// The command was interrupted. Exit status 130.
     Interrupted,
     /// An unexpected internal failure.
@@ -52,7 +60,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, in declaration order.
-    pub const ALL: [ErrorCode; 18] = [
+    pub const ALL: [ErrorCode; 21] = [
         ErrorCode::InvalidInput,
         ErrorCode::MissingDependency,
         ErrorCode::Unsupported,
@@ -69,6 +77,9 @@ impl ErrorCode {
         ErrorCode::IncompletePublication,
         ErrorCode::IoError,
         ErrorCode::NegativeVerdict,
+        ErrorCode::InsufficientHistory,
+        ErrorCode::NotWatching,
+        ErrorCode::AlreadyWatching,
         ErrorCode::Interrupted,
         ErrorCode::Internal,
     ];
@@ -92,6 +103,9 @@ impl ErrorCode {
             ErrorCode::IncompletePublication => "incomplete_publication",
             ErrorCode::IoError => "io_error",
             ErrorCode::NegativeVerdict => "negative_verdict",
+            ErrorCode::InsufficientHistory => "insufficient_history",
+            ErrorCode::NotWatching => "not_watching",
+            ErrorCode::AlreadyWatching => "already_watching",
             ErrorCode::Interrupted => "interrupted",
             ErrorCode::Internal => "internal",
         }
@@ -125,7 +139,11 @@ impl fmt::Display for ErrorCode {
 /// A failure with a stable code, a human message, an optional remedy and the
 /// paths or target it concerns.
 #[derive(Debug, Clone, PartialEq)]
-pub struct HearError {
+pub struct HearError(Box<Details>);
+
+/// The contents of a [`HearError`], which gives access to every field.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Details {
     pub code: ErrorCode,
     pub message: String,
     pub hint: Option<String>,
@@ -133,19 +151,33 @@ pub struct HearError {
     pub paths: Vec<PathBuf>,
     /// Outputs that were already published before the failure.
     pub committed: Vec<PathBuf>,
-    pub target: Option<Box<CaptureTarget>>,
+    pub target: Option<CaptureTarget>,
+    /// Applications that matched an ambiguous name.
+    pub candidates: Vec<Application>,
+    /// How much a watch holds, when a snapshot asked for more.
+    pub available_seconds: Option<f64>,
+}
+
+impl Deref for HearError {
+    type Target = Details;
+
+    fn deref(&self) -> &Details {
+        &self.0
+    }
 }
 
 impl HearError {
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
-        HearError {
+        HearError(Box::new(Details {
             code,
             message: message.into(),
             hint: None,
             paths: Vec::new(),
             committed: Vec::new(),
             target: None,
-        }
+            candidates: Vec::new(),
+            available_seconds: None,
+        }))
     }
 
     pub fn invalid(message: impl Into<String>) -> Self {
@@ -162,22 +194,32 @@ impl HearError {
     }
 
     pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
-        self.hint = Some(hint.into());
+        self.0.hint = Some(hint.into());
         self
     }
 
     pub fn with_path(mut self, path: impl Into<PathBuf>) -> Self {
-        self.paths.push(path.into());
+        self.0.paths.push(path.into());
         self
     }
 
     pub fn with_committed(mut self, committed: Vec<PathBuf>) -> Self {
-        self.committed = committed;
+        self.0.committed = committed;
         self
     }
 
     pub fn with_target(mut self, target: CaptureTarget) -> Self {
-        self.target = Some(Box::new(target));
+        self.0.target = Some(target);
+        self
+    }
+
+    pub fn with_candidates(mut self, candidates: Vec<Application>) -> Self {
+        self.0.candidates = candidates;
+        self
+    }
+
+    pub fn with_available_seconds(mut self, seconds: f64) -> Self {
+        self.0.available_seconds = Some(seconds);
         self
     }
 

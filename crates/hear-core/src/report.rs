@@ -16,14 +16,14 @@ pub struct Clip {
     pub path: PathBuf,
     /// Size of the file on disk.
     pub bytes: u64,
-    /// Measured length: `frames / sampleRate`.
+    /// Measured length of the file.
     pub seconds: f64,
-    /// Exact frame count.
-    pub frames: u64,
+    /// Exact frame count. Unknown for lossy formats.
+    pub frames: Option<u64>,
     pub codec: String,
     pub sample_rate: u32,
     pub channels: u16,
-    /// Container tags. Generated recordings carry none.
+    /// Title, artist and similar tags the file carries. Recordings have none.
     pub tags: BTreeMap<String, String>,
     /// Offset of the first frame from the start of the source, in seconds.
     pub start_seconds: f64,
@@ -57,8 +57,9 @@ pub struct CaptureReport {
     /// Format the source delivered before normalization.
     pub source: StreamFormat,
     pub requested_seconds: f64,
-    /// Measured total length across all clips.
+    /// Recorded length: `frames` at 48 kHz.
     pub seconds: f64,
+    /// Recorded frames across all clips.
     pub frames: u64,
     pub levels: Levels,
     /// Frames the source reported lost. Recordings fail on any loss, so a

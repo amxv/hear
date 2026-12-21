@@ -24,6 +24,21 @@ Name the file to keep it somewhere else:
 hear record 30 take.wav
 ```
 
+Name one application to leave out everything else. `hear apps` lists those using audio:
+
+```bash
+hear 5 --app Music
+```
+
+## Cut and convert
+
+These commands need [FFmpeg](https://ffmpeg.org):
+
+```bash
+hear cut take.wav 0:05 0:12 hook.mp3
+hear convert take.wav take.flac
+```
+
 ## Record a sound you trigger
 
 A short sound can finish before recording starts. With `--events`, hear says when it is listening:

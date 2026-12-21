@@ -41,8 +41,7 @@ struct OpenClip {
 /// With `max_frames` set, a new file starts exactly every `max_frames`
 /// frames, so the files are contiguous and lose no samples. Nothing is held
 /// in memory beyond the writer's buffer.
-pub struct ClipWriter<'a> {
-    staging: &'a Staging,
+pub struct ClipWriter {
     channels: u16,
     max_frames: Option<u64>,
     current: Option<OpenClip>,
@@ -50,10 +49,9 @@ pub struct ClipWriter<'a> {
     total_frames: u64,
 }
 
-impl<'a> ClipWriter<'a> {
-    pub fn new(staging: &'a Staging, channels: u16, max_frames: Option<u64>) -> Self {
+impl ClipWriter {
+    pub fn new(channels: u16, max_frames: Option<u64>) -> Self {
         ClipWriter {
-            staging,
             channels,
             max_frames: max_frames.filter(|&frames| frames > 0),
             current: None,
@@ -62,17 +60,14 @@ impl<'a> ClipWriter<'a> {
         }
     }
 
-    pub fn total_frames(&self) -> u64 {
-        self.total_frames
-    }
-
-    /// Appends interleaved frames. `samples.len()` must be a whole number of frames.
-    pub fn write(&mut self, samples: &[i16]) -> Result<()> {
+    /// Appends interleaved frames, creating files in `staging`. `samples.len()`
+    /// must be a whole number of frames.
+    pub fn write(&mut self, staging: &Staging, samples: &[i16]) -> Result<()> {
         let channels = usize::from(self.channels);
         let mut rest = samples;
         while rest.len() >= channels {
             if self.current.is_none() {
-                self.open_next()?;
+                self.open_next(staging)?;
             }
             let Some(clip) = self.current.as_mut() else {
                 break;
@@ -105,9 +100,9 @@ impl<'a> ClipWriter<'a> {
         Ok(std::mem::take(&mut self.done))
     }
 
-    fn open_next(&mut self) -> Result<()> {
+    fn open_next(&mut self, staging: &Staging) -> Result<()> {
         let name = format!("part-{}.wav", self.done.len() + 1);
-        let (path, file) = self.staging.create_file(&name)?;
+        let (path, file) = staging.create_file(&name)?;
         let spec = WavSpec {
             channels: self.channels,
             sample_rate: OUTPUT_SAMPLE_RATE,
@@ -161,10 +156,10 @@ mod tests {
     fn rolls_over_on_exact_frames_and_sizes_match() {
         let root = tempfile::tempdir().unwrap();
         let staging = Staging::create_in(root.path()).unwrap();
-        let mut writer = ClipWriter::new(&staging, 2, Some(1000));
+        let mut writer = ClipWriter::new(2, Some(1000));
         let samples: Vec<i16> = (0..2500 * 2).map(|i| (i % 30_000) as i16).collect();
         for chunk in samples.chunks(2 * 333) {
-            writer.write(chunk).unwrap();
+            writer.write(&staging, chunk).unwrap();
         }
         let clips = writer.finish().unwrap();
         let frames: Vec<u64> = clips.iter().map(|clip| clip.frames).collect();

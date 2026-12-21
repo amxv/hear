@@ -3,7 +3,7 @@ name = "hear-core"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
-description = "Capture targets, sessions, normalized PCM and clip publication for hear"
+description = "Capture, media files, normalized PCM and clip publication for hear"
 license.workspace = true
 repository.workspace = true
 publish = false
@@ -26,11 +26,13 @@ replay = []
 capture = { package = "capture-system-or-process-audio", version = "=1.4.2", optional = true }
 getrandom = "0.4.4"
 hound = "3.5.1"
+# Reads the tags of WAV files that FFmpeg wrote.
+lofty = { version = "0.26.0", default-features = false }
 rubato = { version = "5.1.1", default-features = false, features = ["fft_resampler"] }
 serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 tempfile = "3.27.0"
 
 [lints]

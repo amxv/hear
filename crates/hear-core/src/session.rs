@@ -5,11 +5,22 @@
 //! announce readiness before any audible sample arrives. The caller then
 //! pulls [`SessionEvent`]s until it has what it needs and calls
 //! [`CaptureSession::stop`]. Dropping a session also releases the source.
+//!
+//! # Idle sources
+//!
+//! An application or output that plays nothing may deliver no frames at all.
+//! While its target is alive, that time still passes: a session delivers it as
+//! ordinary blocks of silence, so positions follow the clock and a fixed take
+//! ends on schedule. A session delivers such silence only up to a moment at
+//! which it confirmed that the target still exists and the audio service still
+//! answers. Silence therefore always means "played nothing". A target that is
+//! gone ends the session as `target_lost`, and one whose state is unknown
+//! delivers [`SessionEvent::Idle`] until the caller's own limit.
 
 use std::time::Instant;
 
 use crate::block::{AudioBlock, StreamFormat};
-use crate::error::{ErrorCode, HearError, Result};
+use crate::error::{HearError, Result};
 use crate::target::{CaptureTarget, TargetSelector};
 
 /// One step of a running session.
@@ -22,9 +33,11 @@ pub enum SessionEvent {
     Loss { at_frame: u64, frames: Option<u64> },
     /// The source ended cleanly (only finite sources such as replay end).
     Ended,
-    /// The source failed; the session delivers nothing further.
+    /// The source failed or its target is gone (`target_lost`). The session
+    /// delivers nothing further.
     Failed(HearError),
-    /// Nothing arrived before the deadline.
+    /// Nothing arrived before the deadline, not even confirmed silence. This
+    /// says nothing about what the source played.
     Idle,
 }
 
@@ -61,24 +74,14 @@ fn open_native(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
 
 #[cfg(not(feature = "native"))]
 fn open_native(_selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
-    Err(HearError::new(
-        ErrorCode::Unsupported,
-        "This build of hear has no native audio capture",
-    )
-    .with_hint("Install a release build of hear."))
+    Err(no_native_capture())
 }
 
-/// The error for selectors the current build cannot honor yet.
-pub fn unsupported_selector(selector: &TargetSelector) -> HearError {
-    let what = match selector {
-        TargetSelector::DefaultOutput => "default output capture",
-        TargetSelector::Device(_) => "--device selection",
-        TargetSelector::Application(_) => "--app selection",
-        TargetSelector::Pid(_) => "--pid selection",
-    };
+#[cfg(not(feature = "native"))]
+pub(crate) fn no_native_capture() -> HearError {
     HearError::new(
-        ErrorCode::Unsupported,
-        format!("{what} is not supported on this platform yet"),
+        crate::error::ErrorCode::Unsupported,
+        "This build of hear has no native audio capture",
     )
-    .with_hint("Record the default output by omitting --device, --app and --pid.")
+    .with_hint("Install a release build of hear.")
 }

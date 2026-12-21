@@ -28,15 +28,16 @@ check-fast:
 check: check-fast check-targets
     cargo test --workspace --locked
 
+# DOCS_RS skips the capture library's Objective-C, which needs Apple's SDK.
 check-targets:
     cargo clippy --workspace --locked -- -D warnings
-    # DOCS_RS skips the capture library's Objective-C, which needs Apple's SDK.
     DOCS_RS=1 cargo clippy --workspace --locked --target aarch64-apple-darwin -- -D warnings
     cargo clippy --workspace --locked --target x86_64-pc-windows-msvc -- -D warnings
 
 # Record known tones from a private PipeWire session on Linux.
 linux-smoke: build-release
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_smoke.py "$PWD/target/release/hear"
+    scripts/test-host/linux-session.sh python3 scripts/test-host/linux_targets.py "$PWD/target/release/hear"
 
 # Cross-compile a macOS binary for testing on a Mac. See the script for its setup.
 build-macos *args:

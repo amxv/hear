@@ -146,6 +146,26 @@ pub fn publish(items: &[Publication]) -> Result<()> {
     Ok(())
 }
 
+/// Checks a named destination before any work starts: it must not exist, and
+/// its directory must.
+pub fn check_destination(path: &Path) -> Result<()> {
+    if fs::symlink_metadata(path).is_ok() {
+        return Err(output_exists(path));
+    }
+    check_directory(path.parent().unwrap_or(Path::new("")))
+}
+
+pub(crate) fn check_directory(dir: &Path) -> Result<()> {
+    if fs::metadata(dir).is_ok_and(|metadata| metadata.is_dir()) {
+        return Ok(());
+    }
+    Err(
+        HearError::invalid(format!("Output directory {} does not exist", dir.display()))
+            .with_hint("Create the directory first or choose another output path.")
+            .with_path(dir),
+    )
+}
+
 /// The error for a destination that already exists.
 pub fn output_exists(path: &Path) -> HearError {
     HearError::new(

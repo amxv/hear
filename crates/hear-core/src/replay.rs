@@ -17,20 +17,29 @@
 //! | `start_delay_ms` | `0` | Wait before the first frame |
 //! | `seconds` | unlimited | End the source after this many seconds |
 //! | `loss_at` | | Lose 10 ms of frames at this second |
-//! | `fail_at` | | Fail as a broken source at this second |
-//! | `stall_at` | | Stop delivering frames at this second |
+//! | `sound_from` | `0` | Play silence before this second |
+//! | `sound_until` | | Play silence from this second on |
+//! | `fail_at` | | Fail at this second |
+//! | `fail_code` | `broken_source` | The error code of that failure, such as `target_lost` |
+//! | `stall_at` | | Stop delivering frames at this second, as a dead source does |
 //! | `open_error` | | Fail to open with this error code, such as `access_denied` |
 //!
 //! The `ramp` wave sets frame `n`, channel `c` to the PCM16 value
 //! `((n * 7 + c * 13) mod 65536) - 32768`, so every saved frame can be checked
 //! exactly against its source position.
+//!
+//! Every spec offers the same targets: the outputs `replay` (the default) and
+//! `replay-2`, and the applications `Player` (process 4001, playing), `Quiet`
+//! (4002, not playing) and two called `Twin` (4003 and 4004). Each one plays
+//! the configured wave.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crate::block::{AudioBlock, SampleFormat, StreamFormat};
+use crate::catalog::{Application, Device, find_application, find_device, no_process};
 use crate::error::{ErrorCode, HearError, Result};
-use crate::session::{CaptureSession, SessionEvent, unsupported_selector};
+use crate::session::{CaptureSession, SessionEvent};
 use crate::target::{CaptureTarget, TargetKind, TargetScope, TargetSelector};
 
 /// Environment variable that selects the replay source in test builds.
@@ -59,10 +68,12 @@ pub struct ReplaySpec {
     pub start_delay: Duration,
     pub seconds: Option<f64>,
     pub loss_at: Option<f64>,
+    pub sound_from: f64,
+    pub sound_until: Option<f64>,
     pub fail_at: Option<f64>,
+    pub fail_code: ErrorCode,
     pub stall_at: Option<f64>,
     pub open_error: Option<ErrorCode>,
-    raw: String,
 }
 
 /// Reads and parses `HEAR_TEST_SOURCE`, if set.
@@ -87,10 +98,12 @@ impl ReplaySpec {
             start_delay: Duration::ZERO,
             seconds: None,
             loss_at: None,
+            sound_from: 0.0,
+            sound_until: None,
             fail_at: None,
+            fail_code: ErrorCode::BrokenSource,
             stall_at: None,
             open_error: None,
-            raw: text.to_owned(),
         };
         for item in text.split(',').filter(|item| !item.is_empty()) {
             let (key, value) = item
@@ -102,6 +115,10 @@ impl ReplaySpec {
                     .ok()
                     .filter(|n| n.is_finite() && *n >= 0.0)
                     .ok_or_else(|| bad(format!("{key} must be a non-negative number")))
+            };
+            let code = |value: &str| {
+                ErrorCode::from_name(value)
+                    .ok_or_else(|| bad(format!("unknown error code {value:?}")))
             };
             match key {
                 "wave" => {
@@ -131,12 +148,10 @@ impl ReplaySpec {
                 "loss_at" => spec.loss_at = Some(number(value)?),
                 "fail_at" => spec.fail_at = Some(number(value)?),
                 "stall_at" => spec.stall_at = Some(number(value)?),
-                "open_error" => {
-                    spec.open_error = Some(
-                        ErrorCode::from_name(value)
-                            .ok_or_else(|| bad(format!("unknown error code {value:?}")))?,
-                    )
-                }
+                "sound_from" => spec.sound_from = number(value)?,
+                "sound_until" => spec.sound_until = Some(number(value)?),
+                "fail_code" => spec.fail_code = code(value)?,
+                "open_error" => spec.open_error = Some(code(value)?),
                 _ => return Err(bad(format!("unknown key {key:?}"))),
             }
         }
@@ -144,6 +159,84 @@ impl ReplaySpec {
             return Err(bad("rate and channels must be positive".to_owned()));
         }
         Ok(spec)
+    }
+
+    fn check_open(&self) -> Result<()> {
+        match self.open_error {
+            None => Ok(()),
+            Some(code) => Err(HearError::new(
+                code,
+                format!("Replay source refused to open ({code})"),
+            )
+            .with_hint("This failure was requested by HEAR_TEST_SOURCE.")),
+        }
+    }
+
+    pub fn devices(&self) -> Result<Vec<Device>> {
+        self.check_open()?;
+        let device = |id: &str, name: &str, default| Device {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            default,
+            backend: "replay".to_owned(),
+        };
+        Ok(vec![
+            device("replay", "Replay source", true),
+            device("replay-2", "Second replay source", false),
+        ])
+    }
+
+    pub fn applications(&self) -> Result<Vec<Application>> {
+        self.check_open()?;
+        let application = |name: &str, pid, playing| Application {
+            name: name.to_owned(),
+            pid,
+            id: Some(format!("test.{}", name.to_lowercase())),
+            playing,
+            backend: "replay".to_owned(),
+            aliases: Vec::new(),
+        };
+        Ok(vec![
+            application("Player", 4001, true),
+            application("Quiet", 4002, false),
+            application("Twin", 4003, false),
+            application("Twin", 4004, false),
+        ])
+    }
+
+    fn resolve(&self, selector: &TargetSelector) -> Result<CaptureTarget> {
+        let devices = self.devices()?;
+        let applications = self.applications()?;
+        let device = |device: &Device, kind| CaptureTarget {
+            kind,
+            scope: TargetScope::DeviceMix,
+            name: device.name.clone(),
+            id: Some(device.id.clone()),
+            pid: None,
+            backend: device.backend.clone(),
+        };
+        let application = |application: &Application| CaptureTarget {
+            kind: TargetKind::Application,
+            scope: TargetScope::ProcessTree,
+            name: application.name.clone(),
+            id: None,
+            pid: Some(application.pid),
+            backend: application.backend.clone(),
+        };
+        match selector {
+            TargetSelector::DefaultOutput => Ok(device(&devices[0], TargetKind::DefaultOutput)),
+            TargetSelector::Device(id) => {
+                find_device(&devices, id).map(|found| device(found, TargetKind::Device))
+            }
+            TargetSelector::Application(name) => {
+                find_application(&applications, name).map(application)
+            }
+            TargetSelector::Pid(pid) => applications
+                .iter()
+                .find(|application| application.pid == *pid)
+                .map(application)
+                .ok_or_else(|| no_process(*pid)),
+        }
     }
 }
 
@@ -169,17 +262,9 @@ pub struct ReplaySession {
     stopped: bool,
 }
 
-/// Opens a replay session for the default output selector.
+/// Opens a replay session for one of the targets every spec offers.
 pub fn open(spec: &ReplaySpec, selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
-    if *selector != TargetSelector::DefaultOutput {
-        return Err(unsupported_selector(selector));
-    }
-    if let Some(code) = spec.open_error {
-        return Err(
-            HearError::new(code, format!("Replay source refused to open ({code})"))
-                .with_hint("This failure was requested by HEAR_TEST_SOURCE."),
-        );
-    }
+    let target = spec.resolve(selector)?;
     let mut spec = spec.clone();
     let (samples, sample_format) = match &spec.file {
         Some(path) => {
@@ -230,14 +315,6 @@ pub fn open(spec: &ReplaySpec, selector: &TargetSelector) -> Result<Box<dyn Capt
         channels: spec.channels,
         sample_format,
     };
-    let target = CaptureTarget {
-        kind: TargetKind::DefaultOutput,
-        scope: TargetScope::DeviceMix,
-        name: "Replay source".to_owned(),
-        id: Some(spec.raw.clone()),
-        pid: None,
-        backend: "replay".to_owned(),
-    };
     Ok(Box::new(ReplaySession {
         spec,
         target,
@@ -267,6 +344,12 @@ impl ReplaySession {
     }
 
     fn sample(&self, frame: u64, channel: u16) -> f32 {
+        let second = frame as f64 / f64::from(self.spec.rate);
+        if second < self.spec.sound_from
+            || self.spec.sound_until.is_some_and(|until| second >= until)
+        {
+            return 0.0;
+        }
         match self.spec.wave {
             Wave::Silence => 0.0,
             Wave::Ramp => f32::from(ramp_value(frame, channel)) / 32_768.0,
@@ -320,7 +403,7 @@ impl CaptureSession for ReplaySession {
         {
             self.stopped = true;
             return SessionEvent::Failed(
-                HearError::new(ErrorCode::BrokenSource, "Replay source failed")
+                HearError::new(self.spec.fail_code, "Replay source failed")
                     .with_hint("This failure was requested by HEAR_TEST_SOURCE."),
             );
         }

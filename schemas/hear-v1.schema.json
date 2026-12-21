@@ -2,10 +2,28 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/amxv/hear/schemas/hear-v1.schema.json",
   "title": "hear machine output, version 1",
-  "description": "Every JSON object hear prints. A --json command prints one report on stdout or one error on stderr. A command with --events prints one event per line on stdout. Version 1 may gain optional fields.",
+  "description": "Every JSON object hear prints. A --json command prints one result on stdout or one error on stderr: report for a recording, clips for cut and convert, media for info, devices, apps, detection for wait and verdict for assert. A command with --events prints one event per line on stdout and ends with a complete event, which carries its result, or an error event. Version 1 may gain optional fields.",
   "anyOf": [
     {
       "$ref": "#/$defs/report"
+    },
+    {
+      "$ref": "#/$defs/clips"
+    },
+    {
+      "$ref": "#/$defs/media"
+    },
+    {
+      "$ref": "#/$defs/devices"
+    },
+    {
+      "$ref": "#/$defs/apps"
+    },
+    {
+      "$ref": "#/$defs/detection"
+    },
+    {
+      "$ref": "#/$defs/verdict"
     },
     {
       "$ref": "#/$defs/error"
@@ -124,8 +142,12 @@
           "exclusiveMinimum": 0
         },
         "frames": {
-          "type": "integer",
-          "minimum": 1
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Exact length in frames. Null for lossy formats."
         },
         "codec": {
           "type": "string"
@@ -139,10 +161,7 @@
           "minimum": 1
         },
         "tags": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
+          "$ref": "#/$defs/tags"
         },
         "startSeconds": {
           "type": "number",
@@ -183,11 +202,7 @@
       "additionalProperties": false,
       "properties": {
         "channels": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/level"
-          }
+          "$ref": "#/$defs/channels"
         },
         "monoCancellation": {
           "type": "boolean",
@@ -226,7 +241,8 @@
           "type": "number"
         },
         "seconds": {
-          "type": "number"
+          "type": "number",
+          "description": "Recorded length."
         },
         "frames": {
           "type": "integer",
@@ -267,6 +283,9 @@
             "incomplete_publication",
             "io_error",
             "negative_verdict",
+            "insufficient_history",
+            "not_watching",
+            "already_watching",
             "interrupted",
             "internal"
           ]
@@ -298,6 +317,19 @@
         },
         "target": {
           "$ref": "#/$defs/target"
+        },
+        "candidates": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/application"
+          },
+          "description": "The applications an ambiguous name matched."
+        },
+        "availableSeconds": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How much history a watch holds, when more was asked for."
         }
       }
     },
@@ -339,6 +371,18 @@
           "$ref": "#/$defs/readyEvent"
         },
         {
+          "$ref": "#/$defs/soundEvent"
+        },
+        {
+          "$ref": "#/$defs/quietEvent"
+        },
+        {
+          "$ref": "#/$defs/levelEvent"
+        },
+        {
+          "$ref": "#/$defs/lossEvent"
+        },
+        {
           "$ref": "#/$defs/completeEvent"
         },
         {
@@ -348,14 +392,12 @@
     },
     "readyEvent": {
       "type": "object",
-      "description": "The source is armed. Sound started after this event is recorded.",
+      "description": "The source is armed. Sound started after this event is heard. Limits that do not apply to the command are absent.",
       "required": [
         "schemaVersion",
         "event",
         "target",
-        "source",
-        "output",
-        "requestedSeconds"
+        "source"
       ],
       "additionalProperties": false,
       "properties": {
@@ -391,17 +433,21 @@
           }
         },
         "requestedSeconds": {
-          "type": "number"
+          "type": "number",
+          "description": "Length of a fixed recording."
+        },
+        "timeoutSeconds": {
+          "type": "number",
+          "description": "How long the command waits for what it was asked to observe."
+        },
+        "bufferSeconds": {
+          "type": "number",
+          "description": "Length of the history a watch keeps."
         }
       }
     },
     "completeEvent": {
-      "description": "Terminal. Every clip is saved.",
-      "allOf": [
-        {
-          "$ref": "#/$defs/reportBody"
-        }
-      ],
+      "description": "Terminal. The command succeeded, or tested an assertion. Carries the same fields as the --json result.",
       "required": [
         "schemaVersion",
         "event"
@@ -414,6 +460,17 @@
           "const": "complete"
         }
       },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/reportBody"
+        },
+        {
+          "$ref": "#/$defs/detectionBody"
+        },
+        {
+          "$ref": "#/$defs/verdictBody"
+        }
+      ],
       "unevaluatedProperties": false
     },
     "errorEvent": {
@@ -436,6 +493,435 @@
         }
       },
       "unevaluatedProperties": false
+    },
+    "tags": {
+      "type": "object",
+      "description": "Title, artist and similar tags the file carries.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "device": {
+      "type": "object",
+      "description": "An output that can be recorded.",
+      "required": [
+        "id",
+        "name",
+        "default",
+        "backend"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The value --device takes."
+        },
+        "name": {
+          "type": "string"
+        },
+        "default": {
+          "type": "boolean",
+          "description": "Whether this is the default output now."
+        },
+        "backend": {
+          "type": "string"
+        }
+      }
+    },
+    "application": {
+      "type": "object",
+      "description": "A running application.",
+      "required": [
+        "name",
+        "pid",
+        "id",
+        "playing",
+        "backend"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The system's identifier. --app accepts it like the name."
+        },
+        "playing": {
+          "type": "boolean",
+          "description": "Whether it is playing now."
+        },
+        "backend": {
+          "type": "string"
+        }
+      }
+    },
+    "channels": {
+      "type": "array",
+      "description": "One level per source channel.",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/level"
+      }
+    },
+    "moment": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Seconds since the source was armed, or into the file."
+    },
+    "clips": {
+      "type": "object",
+      "description": "Cut or converted files, in the order they were asked for.",
+      "required": [
+        "schemaVersion",
+        "clips"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "clips": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/clip"
+          }
+        },
+        "warning": {
+          "type": "string",
+          "description": "What FFmpeg reported about damage in the input. The clips then lack the audio it could not read."
+        }
+      }
+    },
+    "media": {
+      "type": "object",
+      "description": "The first audio stream of a file.",
+      "required": [
+        "schemaVersion",
+        "path",
+        "bytes",
+        "seconds",
+        "frames",
+        "codec",
+        "sampleRate",
+        "channels",
+        "tags"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "path": {
+          "type": "string",
+          "description": "Absolute path."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0,
+          "description": "Null when the file states no length."
+        },
+        "frames": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Exact length in frames. Null for lossy formats."
+        },
+        "codec": {
+          "type": "string"
+        },
+        "sampleRate": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "channels": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "tags": {
+          "$ref": "#/$defs/tags"
+        }
+      }
+    },
+    "devices": {
+      "type": "object",
+      "description": "The default output comes first.",
+      "required": [
+        "schemaVersion",
+        "devices"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/device"
+          }
+        }
+      }
+    },
+    "apps": {
+      "type": "object",
+      "description": "Applications using audio, those playing first.",
+      "required": [
+        "schemaVersion",
+        "apps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "apps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/application"
+          }
+        }
+      }
+    },
+    "detectionBody": {
+      "type": "object",
+      "required": [
+        "target",
+        "source",
+        "atSeconds",
+        "seconds",
+        "channels"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "atSeconds": {
+          "$ref": "#/$defs/moment",
+          "description": "When the sound began."
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How long the command listened."
+        },
+        "channels": {
+          "$ref": "#/$defs/channels"
+        }
+      }
+    },
+    "verdictBody": {
+      "type": "object",
+      "required": [
+        "assertion",
+        "passed",
+        "atSeconds",
+        "seconds",
+        "channels"
+      ],
+      "properties": {
+        "assertion": {
+          "enum": [
+            "audible",
+            "noClipping"
+          ]
+        },
+        "passed": {
+          "type": "boolean",
+          "description": "False comes with exit status 3."
+        },
+        "atSeconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Where the deciding sound or clipping began."
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How much was observed."
+        },
+        "channels": {
+          "$ref": "#/$defs/channels"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "path": {
+          "type": "string",
+          "description": "The file the assertion was about."
+        }
+      }
+    },
+    "detection": {
+      "description": "The result of waiting for a sound.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/detectionBody"
+        }
+      ],
+      "required": [
+        "schemaVersion"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "verdict": {
+      "description": "The result of an assertion that could be tested.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/verdictBody"
+        }
+      ],
+      "required": [
+        "schemaVersion"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "soundEvent": {
+      "type": "object",
+      "description": "Sound began.",
+      "required": [
+        "schemaVersion",
+        "event",
+        "atSeconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "event": {
+          "const": "sound"
+        },
+        "atSeconds": {
+          "$ref": "#/$defs/moment"
+        }
+      }
+    },
+    "quietEvent": {
+      "type": "object",
+      "description": "Every channel became quiet.",
+      "required": [
+        "schemaVersion",
+        "event",
+        "atSeconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "event": {
+          "const": "quiet"
+        },
+        "atSeconds": {
+          "$ref": "#/$defs/moment"
+        }
+      }
+    },
+    "levelEvent": {
+      "type": "object",
+      "description": "Levels measured over a period.",
+      "required": [
+        "schemaVersion",
+        "event",
+        "atSeconds",
+        "seconds",
+        "channels",
+        "audible",
+        "clipping"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "event": {
+          "const": "level"
+        },
+        "atSeconds": {
+          "$ref": "#/$defs/moment"
+        },
+        "seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "channels": {
+          "$ref": "#/$defs/channels"
+        },
+        "audible": {
+          "type": "boolean",
+          "description": "Whether any channel was above the threshold for sound."
+        },
+        "clipping": {
+          "type": "boolean",
+          "description": "Whether any channel stayed at full scale for several samples."
+        }
+      }
+    },
+    "lossEvent": {
+      "type": "object",
+      "description": "The source lost frames. Nothing is known about what they contained.",
+      "required": [
+        "schemaVersion",
+        "event",
+        "atSeconds",
+        "frames"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "event": {
+          "const": "loss"
+        },
+        "atSeconds": {
+          "$ref": "#/$defs/moment"
+        },
+        "frames": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Null when the number is unknown."
+        }
+      }
     }
   }
 }
