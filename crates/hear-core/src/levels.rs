@@ -99,7 +99,9 @@ mod tests {
     #[test]
     fn full_scale_square_is_zero_dbfs() {
         let mut meter = LevelMeter::new(1);
-        let samples: Vec<f32> = (0..100).map(|i| if i % 2 == 0 { 1.0 } else { -1.0 }).collect();
+        let samples: Vec<f32> = (0..100)
+            .map(|i| if i % 2 == 0 { 1.0 } else { -1.0 })
+            .collect();
         meter.push(&samples);
         let levels = meter.report();
         assert_eq!(levels.channels[0].peak_dbfs, Some(0.0));

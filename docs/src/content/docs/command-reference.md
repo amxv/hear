@@ -1,62 +1,40 @@
 ---
 title: Command reference
-description: A compact map of the starter CLI and repository commands.
-order: 4
+description: Commands, options, machine output and exit statuses.
+order: 2
 category: Reference
-summary: Cargo, Just, docs, bootstrap, and distribution commands in one place.
+summary: Every command hear has today and what it prints.
 ---
 
-## Starter CLI
+## hear record
 
-```bash
-mycli --help
-mycli --version
-mycli hello
-mycli hello agent
+```text
+hear record [OPTIONS] [DURATION] [OUTPUT]
 ```
 
-## Rust development
+`hear` alone is the same as `hear record 10`, and `hear 5` is the same as `hear record 5`.
 
-```bash
-just check-fast
-just check
-just build
-just build-release
-just run --help
-```
+| Argument | Meaning |
+|---|---|
+| `DURATION` | Seconds or `[HH:]MM:SS`, from 0.01 to 1200. The default is 10. |
+| `OUTPUT` | A `.wav` file to create. An existing file is never replaced. |
+| `--stereo` | Keep two channels instead of mixing down to mono. |
+| `--json` | Print one JSON object when done. |
+| `--events` | Print a `ready` event, then `complete` or `error`. |
 
-Equivalent primitives remain available directly:
+`--device`, `--app` and `--pid` are reserved for choosing a source and report `unsupported` today.
 
-```bash
-cargo fmt --all -- --check
-cargo check --locked
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-```
+Without `OUTPUT`, recordings longer than 9 minutes (4.5 minutes in stereo) are split into consecutive files with no missing audio.
 
-## Docs
+## Machine output
 
-```bash
-just docs-install
-just docs-dev
-just docs-check
-just docs-test
-```
+Successful commands print to stdout. Errors go to stderr, except with `--events`, where the last line on stdout is the error. Files are always in the `clips` list, in order. The [JSON Schema](https://github.com/amxv/hear/blob/main/schemas/hear-v1.schema.json) describes every field and error code.
 
-## Distribution
+## Exit statuses
 
-```bash
-dist plan
-dist generate
-just release-tag 0.2.0
-```
-
-## Bootstrap
-
-```bash
-just bootstrap --help
-just bootstrap \
-  --cli-name pluck \
-  --npm-package @acme/pluck \
-  --description "A fast file picker"
-```
+| Status | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Failure |
+| 2 | Invalid arguments |
+| 130 | Interrupted. Nothing was saved. |

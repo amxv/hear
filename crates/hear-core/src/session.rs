@@ -17,7 +17,8 @@ use crate::target::{CaptureTarget, TargetSelector};
 pub enum SessionEvent {
     /// Complete interleaved frames, in order.
     Block(AudioBlock),
-    /// Frames were lost before `at_frame`. `frames` is the count when known.
+    /// Frames were lost at position `at_frame`. `frames` is the count when
+    /// known. The next block starts after a loss of known length.
     Loss { at_frame: u64, frames: Option<u64> },
     /// The source ended cleanly (only finite sources such as replay end).
     Ended,
@@ -28,7 +29,9 @@ pub enum SessionEvent {
 }
 
 /// One pinned source with an explicit ready, frame, loss and stop lifecycle.
-pub trait CaptureSession {
+///
+/// Sessions are `Send` so a worker thread can own one.
+pub trait CaptureSession: Send {
     /// The resolved source and its effective scope.
     fn target(&self) -> &CaptureTarget;
     /// The format of every block this session delivers.

@@ -1,1 +1,3 @@
-pub mod hello;
+//! One module per command.
+
+pub mod record;

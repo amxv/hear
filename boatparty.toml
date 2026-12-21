@@ -8,14 +8,12 @@ name = "hear"
 # The docs workspace installs its own Bun dependencies with `just docs-install`.
 presets = ["rust"]
 
-[run]
-# Durable scratch for the PipeWire smoke session's runtime directory.
-state_dir = true
-
 [commands]
-test = "cargo test --locked"
+test = "cargo test --workspace --locked"
 check = "just check"
 check-fast = "just check-fast"
+linux-smoke = "just linux-smoke"
+mac = "just build-macos"
 
 [[ensure]]
 # Build and test prerequisites: just, the native headers cpal's ALSA and

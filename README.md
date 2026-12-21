@@ -1,39 +1,69 @@
 # hear
 
-Listen to a short sample of what's playing on your Mac. Run `hear` to capture the next ten seconds. The first line gives the absolute file path. The next lines show file size, duration, codec, sample rate, channels and a Spotify snapshot.
+Record what your computer is playing, from a terminal or an agent.
 
 ```sh
-hear now
-hear 5 --json
-hear record 30 session.wav
-hear cut session.wav 0:03.5 0:08 hook.m4a
-hear convert hook.m4a hook.mp3
-hear info hook.mp3
+hear                      # record the next 10 seconds, print the file path
+hear 5 --json             # record 5 seconds, print one JSON object
+hear record 30 take.wav   # record 30 seconds to take.wav
+hear 3 --events           # say when the source is ready, then record
 ```
 
-For an agent with native audio support, run `hear 8 --json` and pass the returned `path` to `listen_audio`. The JSON includes exact bytes and a readable size. Temporary recordings use WAV or, when a WAV would exceed 50 MiB, MP3. Capture lengths range from 0.01 to 1200 seconds. Explicit output names always determine the format. Files stay on disk until cleaned up by you or the system.
+hear is being rebuilt as a native Rust program and has no release yet. Today it
+records the default output to WAV. Editing, app selection, live tools and
+playback details come next.
 
-## Setup
+## Recording
 
-Requires macOS 14.2 or later, Bun, FFmpeg and ffprobe on PATH. From this checkout run
+Recordings run from 0.01 to 1200 seconds, in seconds or `[HH:]MM:SS`. They are
+48 kHz PCM16 WAV, mono unless you pass `--stereo`. No other program is needed.
 
-```sh
-bun install --frozen-lockfile --ignore-scripts
-mkdir -p ~/.local/bin
-ln -s "$PWD/hear.ts" ~/.local/bin/hear
-bun test
+Without an output path, files go to the temporary directory, readable only by
+you, and stay there until you remove them. Recordings longer than 9 minutes
+(4.5 minutes in stereo) are split into consecutive files, each under 50 MiB, so
+an audio-capable model can open every one. A path you name always gets one file.
+hear never replaces an existing file.
+
+A recording either finishes completely or saves nothing. Silence, lost audio, a
+changed default output and Ctrl-C all end it with a specific error.
+
+## For scripts and agents
+
+`--json` prints one object on stdout, or one error on stderr. `--events` prints
+one JSON object per line on stdout: `ready` when the source is armed, then
+`complete` or `error`. Start playback after `ready` and it will be in the file,
+with no fixed sleep.
+
+```json
+{"schemaVersion":1,"event":"ready","target":{"kind":"defaultOutput","scope":"deviceMix","name":"Default output","id":null,"pid":null,"backend":"pipewire"},"source":{"sampleRate":48000,"channels":2,"sampleFormat":"f32"},"output":{"sampleRate":48000,"channels":1},"requestedSeconds":3.0}
 ```
 
-Put ~/.local/bin on PATH. The tests use generated tones. For a live check, play something and run `hear 3`.
+Files are always listed in order in `clips`, even when there is one. The exact
+shapes are in [schemas/hear-v1.schema.json](schemas/hear-v1.schema.json).
 
-## What gets captured
+| Exit status | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Failure |
+| 2 | Invalid arguments |
+| 130 | Interrupted |
 
-[AudioTee](https://github.com/makeusabrew/audiotee) uses Core Audio to capture all apps playing on the default output, including notifications and calls. Capture is on demand, 48 kHz mono, with no microphone or background service. If playback yields silence, check System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only for the app running the command. Completely silent captures return an error.
+## Platform support
 
-Spotify desktop metadata uses local macOS Automation permission. It reflects the player's state near capture start, even if paused or playing elsewhere. The artist credit is the text Spotify exposes and can omit collaborators. The CLI reports this snapshot separately from the file's own tags. Capture also works with Spotify closed or unavailable.
+| Platform | Default output | One app |
+|---|---|---|
+| Linux with PipeWire | Tested on Ubuntu 24.04 with a virtual output | Not yet |
+| macOS 14.2 or later | Compiles, capture untested | Not yet |
+| Windows | Compiles, capture untested | Not yet |
 
-## Editing
+Linux needs `libpipewire-0.3` and `libasound`, which desktop distributions
+include. On macOS and Windows, hear refuses an output device that also has a
+microphone, because it cannot yet record only its output.
 
-Cut times are absolute start and end positions in seconds or [HH:]MM:SS with optional decimals. FFmpeg re-encodes the first audio stream. Lossy formats can report extra duration from encoder padding. Use WAV for precise intermediate cuts. Supported outputs include WAV, MP3, M4A, AAC, FLAC, OGG, Opus, WebM and AIFF. Existing paths are never overwritten.
+## Development
 
-Append `--json` for structured output. Errors go to stderr with a nonzero exit code.
+See [AGENTS.md](AGENTS.md) for the layout and commands.
+
+## License
+
+Apache-2.0

@@ -50,12 +50,10 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-assert_cmd = "2.2.2"
 # Test builds (and only test builds) enable the deterministic replay source.
 hear-core = { workspace = true, features = ["replay"] }
 hound = "3.5.1"
 jsonschema = { version = "0.67.0", default-features = false }
-predicates = "3.1.4"
 tempfile = "3.27.0"
 
 [lints]
@@ -68,6 +66,10 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Tests push hours of samples through the core's per-sample loops.
+[profile.dev.package.hear-core]
+opt-level = 2
 
 [profile.test]
 debug = "line-tables-only"

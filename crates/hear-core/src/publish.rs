@@ -38,7 +38,10 @@ impl Staging {
         }
         Err(HearError::new(
             ErrorCode::IoError,
-            format!("Cannot create a unique staging directory in {}", parent.display()),
+            format!(
+                "Cannot create a unique staging directory in {}",
+                parent.display()
+            ),
         ))
     }
 
@@ -56,9 +59,9 @@ impl Staging {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        let file = options
-            .open(&path)
-            .map_err(|error| HearError::io(format_args!("Cannot create {}", path.display()), &error))?;
+        let file = options.open(&path).map_err(|error| {
+            HearError::io(format_args!("Cannot create {}", path.display()), &error)
+        })?;
         Ok((path, file))
     }
 }
@@ -69,14 +72,17 @@ impl Drop for Staging {
     }
 }
 
+#[cfg(unix)]
 fn create_private_dir(dir: &Path) -> std::io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder.create(dir)
+    use std::os::unix::fs::DirBuilderExt;
+    fs::DirBuilder::new().mode(0o700).create(dir)
+}
+
+/// Windows directories inherit the access list of their parent, which limits
+/// the default temporary directory to its owner.
+#[cfg(not(unix))]
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    fs::create_dir(dir)
 }
 
 /// One staged file and where it goes.
@@ -94,7 +100,10 @@ pub struct Publication {
 pub fn publish(items: &[Publication]) -> Result<()> {
     for item in items {
         let metadata = fs::metadata(&item.staged).map_err(|error| {
-            HearError::io(format_args!("Staged output {} is missing", item.staged.display()), &error)
+            HearError::io(
+                format_args!("Staged output {} is missing", item.staged.display()),
+                &error,
+            )
         })?;
         if !metadata.is_file() || metadata.len() == 0 {
             return Err(HearError::new(
@@ -112,8 +121,11 @@ pub fn publish(items: &[Publication]) -> Result<()> {
             let failure = if error.kind() == ErrorKind::AlreadyExists && committed.is_empty() {
                 output_exists(&item.destination)
             } else if committed.is_empty() {
-                HearError::io(format_args!("Cannot publish {}", item.destination.display()), &error)
-                    .with_path(&item.destination)
+                HearError::io(
+                    format_args!("Cannot publish {}", item.destination.display()),
+                    &error,
+                )
+                .with_path(&item.destination)
             } else {
                 HearError::new(
                     ErrorCode::IncompletePublication,
@@ -199,8 +211,14 @@ mod tests {
         let second = root.path().join("second");
         fs::write(&second, b"theirs").unwrap();
         let error = publish(&[
-            Publication { staged: a, destination: first.clone() },
-            Publication { staged: b, destination: second.clone() },
+            Publication {
+                staged: a,
+                destination: first.clone(),
+            },
+            Publication {
+                staged: b,
+                destination: second.clone(),
+            },
         ])
         .unwrap_err();
         assert_eq!(error.code, ErrorCode::OutputExists);
@@ -218,8 +236,14 @@ mod tests {
         // The same destination twice simulates a concurrent creator winning
         // the second link after the first succeeded.
         let error = publish(&[
-            Publication { staged: a.clone(), destination: first.clone() },
-            Publication { staged: a, destination: first.clone() },
+            Publication {
+                staged: a.clone(),
+                destination: first.clone(),
+            },
+            Publication {
+                staged: a,
+                destination: first.clone(),
+            },
         ])
         .unwrap_err();
         assert_eq!(error.code, ErrorCode::IncompletePublication);

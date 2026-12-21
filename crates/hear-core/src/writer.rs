@@ -176,7 +176,7 @@ mod tests {
             assert_eq!(std::fs::metadata(&clip.path).unwrap().len(), clip.bytes());
             let mut reader = hound::WavReader::open(&clip.path).unwrap();
             assert_eq!(reader.spec().sample_rate, 48_000);
-            joined.extend(reader.samples::<i16>().map(Result::unwrap));
+            joined.extend(reader.samples::<i16>().map(|sample| sample.unwrap()));
         }
         assert_eq!(joined, samples);
     }

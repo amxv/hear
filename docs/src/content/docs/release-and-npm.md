@@ -1,6 +1,6 @@
 ---
 title: Releases and installers
-description: How dist turns one Rust binary into GitHub Releases, native installers, and an npm package.
+description: How dist turns one Rust binary into GitHub Releases and an npm package.
 order: 3
 category: Distribution
 summary: The release graph and the small amount of configuration you maintain.
@@ -17,9 +17,7 @@ dist generate
 
 Do not hand-edit `.github/workflows/release.yml`. Change `dist-workspace.toml` and regenerate it.
 
-## Default targets
-
-The template builds:
+## Targets
 
 - Apple Silicon macOS
 - Intel macOS
@@ -31,8 +29,6 @@ The template builds:
 
 The same release graph generates:
 
-- shell installer for macOS/Linux
-- PowerShell installer for Windows
 - npm binary package
 - GitHub Release archives/checksums
 - GitHub artifact attestations
@@ -43,7 +39,7 @@ There is no custom Node downloader in the repository. The npm package is generat
 
 The generated npm publish job expects a GitHub Actions secret named `NPM_TOKEN`.
 
-The package name is configured by `npm-scope` and `npm-package` in `dist-workspace.toml`. Bootstrap keeps those values synchronized with the generated project identity.
+The package name is configured by `npm-scope` and `npm-package` in `dist-workspace.toml`.
 
 ## Tagging
 

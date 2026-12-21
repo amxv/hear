@@ -16,7 +16,7 @@
 //! | `pace` | `fast` | `fast` delivers at once, `realtime` at the source rate |
 //! | `start_delay_ms` | `0` | Wait before the first frame |
 //! | `seconds` | unlimited | End the source after this many seconds |
-//! | `loss_at` | | Report lost frames at this second |
+//! | `loss_at` | | Lose 10 ms of frames at this second |
 //! | `fail_at` | | Fail as a broken source at this second |
 //! | `stall_at` | | Stop delivering frames at this second |
 //! | `open_error` | | Fail to open with this error code, such as `access_denied` |
@@ -67,7 +67,9 @@ pub struct ReplaySpec {
 
 /// Reads and parses `HEAR_TEST_SOURCE`, if set.
 pub fn spec_from_env() -> Option<Result<ReplaySpec>> {
-    std::env::var(ENV_VAR).ok().map(|value| ReplaySpec::parse(&value))
+    std::env::var(ENV_VAR)
+        .ok()
+        .map(|value| ReplaySpec::parse(&value))
 }
 
 impl ReplaySpec {
@@ -173,46 +175,52 @@ pub fn open(spec: &ReplaySpec, selector: &TargetSelector) -> Result<Box<dyn Capt
         return Err(unsupported_selector(selector));
     }
     if let Some(code) = spec.open_error {
-        return Err(HearError::new(code, format!("Replay source refused to open ({code})"))
-            .with_hint("This failure was requested by HEAR_TEST_SOURCE."));
+        return Err(
+            HearError::new(code, format!("Replay source refused to open ({code})"))
+                .with_hint("This failure was requested by HEAR_TEST_SOURCE."),
+        );
     }
     let mut spec = spec.clone();
     let (samples, sample_format) = match &spec.file {
         Some(path) => {
             let mut reader = hound::WavReader::open(path).map_err(|error| {
-                HearError::invalid(format!("Cannot read replay file {}: {error}", path.display()))
+                HearError::invalid(format!(
+                    "Cannot read replay file {}: {error}",
+                    path.display()
+                ))
             })?;
             let wav = reader.spec();
             spec.rate = wav.sample_rate;
             spec.channels = wav.channels;
-            let (values, format): (Vec<f32>, SampleFormat) = match (wav.sample_format, wav.bits_per_sample) {
-                (hound::SampleFormat::Float, 32) => (
-                    reader.samples::<f32>().map(|s| s.unwrap_or(0.0)).collect(),
-                    SampleFormat::F32,
-                ),
-                (hound::SampleFormat::Int, 16) => (
-                    reader
-                        .samples::<i16>()
-                        .map(|s| f32::from(s.unwrap_or(0)) / 32_768.0)
-                        .collect(),
-                    SampleFormat::I16,
-                ),
-                (hound::SampleFormat::Int, bits) => {
-                    let scale = 2_f32.powi(i32::from(bits) - 1);
-                    (
+            let (values, format): (Vec<f32>, SampleFormat) =
+                match (wav.sample_format, wav.bits_per_sample) {
+                    (hound::SampleFormat::Float, 32) => (
+                        reader.samples::<f32>().map(|s| s.unwrap_or(0.0)).collect(),
+                        SampleFormat::F32,
+                    ),
+                    (hound::SampleFormat::Int, 16) => (
                         reader
-                            .samples::<i32>()
-                            .map(|s| s.unwrap_or(0) as f32 / scale)
+                            .samples::<i16>()
+                            .map(|s| f32::from(s.unwrap_or(0)) / 32_768.0)
                             .collect(),
-                        SampleFormat::I32,
-                    )
-                }
-                (format, bits) => {
-                    return Err(HearError::invalid(format!(
-                        "Unsupported replay WAV encoding {format:?} {bits}-bit"
-                    )));
-                }
-            };
+                        SampleFormat::I16,
+                    ),
+                    (hound::SampleFormat::Int, bits) => {
+                        let scale = 2_f32.powi(i32::from(bits) - 1);
+                        (
+                            reader
+                                .samples::<i32>()
+                                .map(|s| s.unwrap_or(0) as f32 / scale)
+                                .collect(),
+                            SampleFormat::I32,
+                        )
+                    }
+                    (format, bits) => {
+                        return Err(HearError::invalid(format!(
+                            "Unsupported replay WAV encoding {format:?} {bits}-bit"
+                        )));
+                    }
+                };
             (Samples::File(values), format)
         }
         None => (Samples::Generated, SampleFormat::F32),
@@ -321,9 +329,12 @@ impl CaptureSession for ReplaySession {
             && !self.loss_reported
         {
             self.loss_reported = true;
+            let at_frame = self.position;
+            let frames = u64::from(self.spec.rate / 100);
+            self.position += frames;
             return SessionEvent::Loss {
-                at_frame: self.position,
-                frames: Some(u64::from(self.spec.rate / 100)),
+                at_frame,
+                frames: Some(frames),
             };
         }
         if let Some(at) = self.frame_at(self.spec.stall_at)
@@ -333,9 +344,13 @@ impl CaptureSession for ReplaySession {
             return SessionEvent::Idle;
         }
         let mut frames = self.spec.block as u64;
-        for limit in [self.total_frames(), self.frame_at(self.spec.fail_at), self.frame_at(self.spec.stall_at)]
-            .into_iter()
-            .flatten()
+        for limit in [
+            self.total_frames(),
+            self.frame_at(self.spec.fail_at),
+            self.frame_at(self.spec.stall_at),
+        ]
+        .into_iter()
+        .flatten()
         {
             if limit > self.position {
                 frames = frames.min(limit - self.position);
@@ -378,7 +393,8 @@ mod tests {
 
     #[test]
     fn parses_settings() {
-        let spec = ReplaySpec::parse("wave=ramp,rate=44100,channels=2,seconds=3,pace=realtime").unwrap();
+        let spec =
+            ReplaySpec::parse("wave=ramp,rate=44100,channels=2,seconds=3,pace=realtime").unwrap();
         assert_eq!(spec.wave, Wave::Ramp);
         assert_eq!(spec.rate, 44_100);
         assert_eq!(spec.channels, 2);

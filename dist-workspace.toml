@@ -17,3 +17,9 @@ targets = [
   "x86_64-unknown-linux-gnu",
   "x86_64-pc-windows-msvc",
 ]
+
+# cpal's Linux backends link these and generate bindings with libclang.
+[dist.dependencies.apt]
+libasound2-dev = "*"
+libclang-dev = "*"
+libpipewire-0.3-dev = "*"

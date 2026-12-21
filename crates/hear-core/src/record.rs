@@ -104,6 +104,9 @@ impl RecordRequest {
                 path.parent().map(Path::to_path_buf).unwrap_or_default()
             }
         };
+        if let Destination::File(path) = &self.destination {
+            check_extension(path)?;
+        }
         match fs::metadata(&dir) {
             Ok(metadata) if metadata.is_dir() => {}
             _ => {
@@ -119,10 +122,42 @@ impl RecordRequest {
     }
 }
 
+/// Named recordings are WAV only until compressed export exists.
+fn check_extension(path: &Path) -> Result<()> {
+    const COMPRESSED: [&str; 8] = ["mp3", "m4a", "aac", "flac", "ogg", "opus", "webm", "aiff"];
+    let extension = path
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if extension == "wav" {
+        return Ok(());
+    }
+    let error = if COMPRESSED.contains(&extension.as_str()) {
+        HearError::new(
+            ErrorCode::Unsupported,
+            format!("Recording to .{extension} is not supported yet"),
+        )
+    } else {
+        HearError::invalid(format!(
+            "{} does not name a supported recording format",
+            path.display()
+        ))
+    };
+    Err(error
+        .with_hint("Use an output path that ends in .wav.")
+        .with_path(path))
+}
+
 /// Receives lifecycle notifications while a recording runs.
 pub trait RecordObserver {
-    /// The source is armed and recording starts with the next frame.
-    fn ready(&mut self, target: &CaptureTarget, source: StreamFormat, request: &RecordRequest);
+    /// The source is armed and recording starts with the next frame. An error
+    /// ends the recording, for example when the event consumer has gone away.
+    fn ready(
+        &mut self,
+        target: &CaptureTarget,
+        source: StreamFormat,
+        request: &RecordRequest,
+    ) -> Result<()>;
 }
 
 /// Records `request` from an armed session into `staging` and publishes it.
@@ -175,7 +210,7 @@ fn capture(
     let mut converted: Vec<i16> = Vec::new();
     let mut audible = false;
 
-    observer.ready(session.target(), source, request);
+    observer.ready(session.target(), source, request)?;
     let armed_at = Instant::now();
     let mut last_frame_at: Option<Instant> = None;
 
@@ -199,7 +234,8 @@ fn capture(
                 writer.write(kept)?;
             }
             SessionEvent::Loss { at_frame, frames } => {
-                let count = frames.map_or_else(|| "an unknown number of".to_owned(), |n| n.to_string());
+                let count =
+                    frames.map_or_else(|| "an unknown number of".to_owned(), |n| n.to_string());
                 return Err(HearError::new(
                     ErrorCode::Discontinuity,
                     format!(
@@ -247,6 +283,14 @@ fn capture(
         }
     }
     let staged = writer.finish()?;
+    let levels = meter.report();
+    if !audible && request.channels == 1 && levels.mono_cancellation {
+        return Err(HearError::new(
+            ErrorCode::Silence,
+            "The source channels cancel each other in mono",
+        )
+        .with_hint("Record both channels with --stereo."));
+    }
     if !audible {
         return Err(HearError::new(
             ErrorCode::Silence,
@@ -256,7 +300,7 @@ fn capture(
             "Start playback before or right after the ready signal. If something was playing, check that this terminal may capture system audio.",
         ));
     }
-    Ok((staged, meter.report()))
+    Ok((staged, levels))
 }
 
 fn publish_clips(request: &RecordRequest, staged: &[StagedClip]) -> Result<Vec<Clip>> {
@@ -300,8 +344,11 @@ fn publish_clips(request: &RecordRequest, staged: &[StagedClip]) -> Result<Vec<C
 }
 
 fn interrupted() -> HearError {
-    HearError::new(ErrorCode::Interrupted, "Recording interrupted; nothing was saved")
-        .with_hint("Run the command again to record.")
+    HearError::new(
+        ErrorCode::Interrupted,
+        "Recording interrupted; nothing was saved",
+    )
+    .with_hint("Run the command again to record.")
 }
 
 fn attach_target(error: HearError, target: &CaptureTarget) -> HearError {
@@ -318,7 +365,9 @@ mod tests {
 
     #[test]
     fn rejects_out_of_range_durations() {
-        let dir = Destination::Automatic { dir: PathBuf::from("/tmp") };
+        let dir = Destination::Automatic {
+            dir: PathBuf::from("/tmp"),
+        };
         assert!(RecordRequest::new(0.009, 1, dir.clone()).is_err());
         assert!(RecordRequest::new(1200.001, 1, dir.clone()).is_err());
         assert!(RecordRequest::new(0.01, 1, dir.clone()).is_ok());
@@ -332,12 +381,17 @@ mod tests {
             let request = RecordRequest::new(
                 1200.0,
                 channels,
-                Destination::Automatic { dir: PathBuf::from("/tmp") },
+                Destination::Automatic {
+                    dir: PathBuf::from("/tmp"),
+                },
             )
             .unwrap();
             let frames = request.frames_per_file().unwrap();
             let bytes = crate::writer::WAV_HEADER_BYTES + frames * u64::from(channels) * 2;
-            assert!(bytes + 512 * 1024 < cap, "{channels} channels: {bytes} bytes");
+            assert!(
+                bytes + 512 * 1024 < cap,
+                "{channels} channels: {bytes} bytes"
+            );
         }
     }
 }

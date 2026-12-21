@@ -99,7 +99,9 @@ impl ErrorCode {
 
     /// Parses a stable JSON name.
     pub fn from_name(name: &str) -> Option<ErrorCode> {
-        ErrorCode::ALL.into_iter().find(|code| code.as_str() == name)
+        ErrorCode::ALL
+            .into_iter()
+            .find(|code| code.as_str() == name)
     }
 
     /// Process exit status for this code: 2 usage, 3 negative verdict,
@@ -131,7 +133,7 @@ pub struct HearError {
     pub paths: Vec<PathBuf>,
     /// Outputs that were already published before the failure.
     pub committed: Vec<PathBuf>,
-    pub target: Option<CaptureTarget>,
+    pub target: Option<Box<CaptureTarget>>,
 }
 
 impl HearError {
@@ -175,7 +177,7 @@ impl HearError {
     }
 
     pub fn with_target(mut self, target: CaptureTarget) -> Self {
-        self.target = Some(target);
+        self.target = Some(Box::new(target));
         self
     }
 

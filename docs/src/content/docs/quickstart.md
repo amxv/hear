@@ -1,49 +1,39 @@
 ---
 title: Quickstart
-description: Go from a fresh clone to a checked Rust CLI and local docs site.
+description: Record what your computer is playing and use the file.
 order: 1
 category: Start
-summary: The shortest path from template clone to product code.
+summary: Make a first recording and hand it to a script or agent.
 ---
 
-## Create the repository
+hear has no release yet. Build it from the [repository](https://github.com/amxv/hear) to try it.
+
+## Record
+
+Play something, then run:
 
 ```bash
-gh repo create acme/pluck \
-  --public \
-  --template amxv/rust-cli-template \
-  --clone
-cd pluck
+hear 5
 ```
 
-## Initialize project identity
+The first line is the path of a WAV file with the next five seconds of computer sound. Files made this way are private to you and stay in the temporary directory until you remove them.
+
+Name the file to keep it somewhere else:
 
 ```bash
-just bootstrap \
-  --cli-name pluck \
-  --npm-package @acme/pluck \
-  --description "A fast file picker" \
-  --license Apache-2.0 \
-  --rust-version 1.98.0
+hear record 30 take.wav
 ```
 
-The bootstrap script detects the new GitHub origin and synchronizes Cargo, `dist`, docs, npm, license, and toolchain metadata.
+## Record a sound you trigger
 
-## Run the starter
+A short sound can finish before recording starts. With `--events`, hear says when it is listening:
 
 ```bash
-just check
-cargo run -- --help
-cargo run -- hello agent
+hear 3 --events
 ```
 
-The starter command is intentionally tiny. Replace it rather than building abstractions around the greeting example.
+Wait for the line with `"event":"ready"`, make the sound, then read the file paths from the `complete` line.
 
-## Run the docs site
+## If it fails
 
-```bash
-just docs-install
-just docs-dev
-```
-
-The docs application lives completely under `docs/`, including its dependencies and Vercel configuration.
+Every failure prints what went wrong and what to do next. The most common one is a recording of pure silence: check that something is playing on the default output and, on macOS, that your terminal may record system audio.

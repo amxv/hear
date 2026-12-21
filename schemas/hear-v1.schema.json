@@ -1,0 +1,449 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/amxv/hear/schemas/hear-v1.schema.json",
+  "title": "hear machine output, version 1",
+  "description": "Every JSON object hear prints. A --json command prints one report on stdout or one error on stderr. A command with --events prints one event per line on stdout. Version 1 may gain optional fields.",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/report"
+    },
+    {
+      "$ref": "#/$defs/error"
+    },
+    {
+      "$ref": "#/$defs/event"
+    }
+  ],
+  "$defs": {
+    "version": {
+      "const": 1
+    },
+    "target": {
+      "type": "object",
+      "description": "The source that was resolved when capture was armed.",
+      "required": [
+        "kind",
+        "scope",
+        "name",
+        "id",
+        "pid",
+        "backend"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "defaultOutput",
+            "device",
+            "application"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "deviceMix",
+            "process",
+            "processTree"
+          ],
+          "description": "Which sound the recording contains."
+        },
+        "name": {
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pid": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "backend": {
+          "type": "string"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "description": "The format delivered by the source before conversion.",
+      "required": [
+        "sampleRate",
+        "channels",
+        "sampleFormat"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sampleRate": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "channels": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sampleFormat": {
+          "enum": [
+            "i8",
+            "i16",
+            "i24",
+            "i32",
+            "i64",
+            "u8",
+            "u16",
+            "u24",
+            "u32",
+            "u64",
+            "f32",
+            "f64"
+          ]
+        }
+      }
+    },
+    "clip": {
+      "type": "object",
+      "description": "One finished file. Lengths are measured.",
+      "required": [
+        "path",
+        "bytes",
+        "seconds",
+        "frames",
+        "codec",
+        "sampleRate",
+        "channels",
+        "tags",
+        "startSeconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Absolute path."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "codec": {
+          "type": "string"
+        },
+        "sampleRate": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "channels": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "startSeconds": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Where the clip starts in its source."
+        }
+      }
+    },
+    "level": {
+      "type": "object",
+      "description": "Level of one source channel. Null at digital zero.",
+      "required": [
+        "peakDbfs",
+        "rmsDbfs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "peakDbfs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "rmsDbfs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "levels": {
+      "type": "object",
+      "required": [
+        "channels",
+        "monoCancellation"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "channels": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/level"
+          }
+        },
+        "monoCancellation": {
+          "type": "boolean",
+          "description": "The channels largely cancel when mixed to mono."
+        }
+      }
+    },
+    "reportBody": {
+      "type": "object",
+      "required": [
+        "clips",
+        "target",
+        "source",
+        "requestedSeconds",
+        "seconds",
+        "frames",
+        "levels",
+        "lostFrames"
+      ],
+      "properties": {
+        "clips": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/clip"
+          },
+          "description": "In source order."
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "requestedSeconds": {
+          "type": "number"
+        },
+        "seconds": {
+          "type": "number"
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "levels": {
+          "$ref": "#/$defs/levels"
+        },
+        "lostFrames": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "errorBody": {
+      "type": "object",
+      "required": [
+        "code",
+        "message",
+        "hint"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "invalid_input",
+            "missing_dependency",
+            "unsupported",
+            "ambiguous_target",
+            "target_not_found",
+            "target_lost",
+            "access_denied",
+            "silence",
+            "no_frames",
+            "discontinuity",
+            "timeout",
+            "broken_source",
+            "output_exists",
+            "incomplete_publication",
+            "io_error",
+            "negative_verdict",
+            "interrupted",
+            "internal"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "committed": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "Files that were saved before the failure."
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        }
+      }
+    },
+    "report": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/reportBody"
+        }
+      ],
+      "required": [
+        "schemaVersion"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "error": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/errorBody"
+        }
+      ],
+      "required": [
+        "schemaVersion"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "event": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/readyEvent"
+        },
+        {
+          "$ref": "#/$defs/completeEvent"
+        },
+        {
+          "$ref": "#/$defs/errorEvent"
+        }
+      ]
+    },
+    "readyEvent": {
+      "type": "object",
+      "description": "The source is armed. Sound started after this event is recorded.",
+      "required": [
+        "schemaVersion",
+        "event",
+        "target",
+        "source",
+        "output",
+        "requestedSeconds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "event": {
+          "const": "ready"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "output": {
+          "type": "object",
+          "required": [
+            "sampleRate",
+            "channels"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "sampleRate": {
+              "const": 48000
+            },
+            "channels": {
+              "enum": [
+                1,
+                2
+              ]
+            }
+          }
+        },
+        "requestedSeconds": {
+          "type": "number"
+        }
+      }
+    },
+    "completeEvent": {
+      "description": "Terminal. Every clip is saved.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/reportBody"
+        }
+      ],
+      "required": [
+        "schemaVersion",
+        "event"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "event": {
+          "const": "complete"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "errorEvent": {
+      "description": "Terminal. The command failed.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/errorBody"
+        }
+      ],
+      "required": [
+        "schemaVersion",
+        "event"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "event": {
+          "const": "error"
+        }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

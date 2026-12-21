@@ -37,7 +37,9 @@ pub fn parse_seconds(text: &str) -> Result<f64> {
             return Err(invalid());
         }
         let value: f64 = match fraction {
-            Some(fraction) => format!("{whole}.{fraction}").parse().map_err(|_| invalid())?,
+            Some(fraction) => format!("{whole}.{fraction}")
+                .parse()
+                .map_err(|_| invalid())?,
             None => whole.parse().map_err(|_| invalid())?,
         };
         if index > 0 && value >= 60.0 {
@@ -89,10 +91,30 @@ mod tests {
     #[test]
     fn rejects_malformed_values() {
         for value in [
-            "", "-1", "+1", "1:60", "1:2:60", "a", "1::1", "2e10", "1.", ".5", "1.2.3", "1:2:3:4",
-            "1.5:20", "NaN", "inf", " 1", "1 ", "1_000", "9999999999999",
+            "",
+            "-1",
+            "+1",
+            "1:60",
+            "1:2:60",
+            "a",
+            "1::1",
+            "2e10",
+            "1.",
+            ".5",
+            "1.2.3",
+            "1:2:3:4",
+            "1.5:20",
+            "NaN",
+            "inf",
+            " 1",
+            "1 ",
+            "1_000",
+            "9999999999999",
         ] {
-            assert!(parse_seconds(value).is_err(), "{value:?} should be rejected");
+            assert!(
+                parse_seconds(value).is_err(),
+                "{value:?} should be rejected"
+            );
         }
     }
 

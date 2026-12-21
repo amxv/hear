@@ -2,7 +2,7 @@
 title: Docs site maintenance
 description: Maintain the Astro/ZueDocs site without mixing JavaScript tooling into the Rust root.
 order: 5
-category: Reference
+category: Distribution
 summary: The docs workspace boundary, checks, and Vercel behavior.
 ---
 

@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Rust from `rust-toolchain.toml` (currently 1.98.0)
+- Rust from `rust-toolchain.toml` (installed automatically by rustup)
 - `just`
 - Bun for documentation work
 - `dist` 0.32.0 when changing or inspecting release configuration
@@ -14,10 +14,10 @@
 just check-fast
 just check
 just build
-./target/debug/mycli --help
+./target/debug/hear --help
 ```
 
-The full Rust check is deliberately conventional: format check, strict Clippy, then tests.
+The full Rust check runs the formatter, strict Clippy for Linux, macOS and Windows, then every test in the workspace. See `AGENTS.md` for native capture tests.
 
 ## Docs
 
@@ -50,17 +50,15 @@ dist plan
 dist generate
 ```
 
-Distribution is selected during bootstrap (`npm` is the default):
+A release contains:
 
-- GitHub Releases
-- npm mode: npm binary installer package, no standalone shell/PowerShell installer
-- direct mode: website-hosted shell and PowerShell wrappers, native `upgrade`,
-  cargo-dist shell/PowerShell installers, and no npm publication
+- native archives and checksums on GitHub Releases
+- the `@amxv/hear` npm package, which installs the matching archive
 - GitHub artifact attestations
 
 ## npm publishing
 
-Only npm-mode projects have a generated npm publish job and need this GitHub Actions secret:
+The generated npm publish job needs this GitHub Actions secret:
 
 ```text
 NPM_TOKEN
@@ -70,7 +68,7 @@ For the first publish, the token normally needs write access to the scope becaus
 
 ## crates.io
 
-The template itself sets `publish = false`. A real project can opt in during bootstrap with `--crates-io`, after checking that its crate name is available. That makes normal `cargo publish` / `cargo install <crate>` distribution possible; crates.io publisher/trusted-publishing setup remains an explicit owner action.
+crates.io publishing is disabled with `publish = false`.
 
 ## Release process
 

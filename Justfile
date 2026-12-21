@@ -21,13 +21,25 @@ fmt-check:
 
 check-fast:
     cargo fmt --all -- --check
-    cargo check --locked
-    cargo clippy --locked --all-targets -- -D warnings
+    cargo clippy --workspace --locked --all-targets -- -D warnings
 
-check:
-    cargo fmt --all -- --check
-    cargo clippy --locked --all-targets -- -D warnings
-    cargo test --locked
+# The library and binary alone are also linted without the test-only replay
+# source, the way releases build them, here and for macOS and Windows.
+check: check-fast check-targets
+    cargo test --workspace --locked
+
+check-targets:
+    cargo clippy --workspace --locked -- -D warnings
+    cargo clippy --workspace --locked --target aarch64-apple-darwin -- -D warnings
+    cargo clippy --workspace --locked --target x86_64-pc-windows-msvc -- -D warnings
+
+# Record known tones from a private PipeWire session on Linux.
+linux-smoke: build-release
+    scripts/test-host/linux-session.sh python3 scripts/test-host/linux_smoke.py "$PWD/target/release/hear"
+
+# Cross-compile a macOS binary for testing on a Mac.
+build-macos *args:
+    scripts/build-macos.sh "$@"
 
 build:
     cargo build --locked
@@ -62,7 +74,7 @@ dist-generate:
 release-tag version:
     #!/usr/bin/env bash
     set -euo pipefail
-    actual="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')"
+    actual="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "hear"))')"
     if [[ "$actual" != "{{ version }}" ]]; then
       echo "Cargo.toml version is $actual, not {{ version }}" >&2
       exit 1

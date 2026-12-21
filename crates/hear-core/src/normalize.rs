@@ -95,7 +95,12 @@ impl Normalizer {
     /// [`Normalizer::finish`] flushes it.
     pub fn push(&mut self, samples: &[f32], out: &mut Vec<i16>) {
         self.mapped.clear();
-        map_channels(samples, self.in_channels, self.out_channels, &mut self.mapped);
+        map_channels(
+            samples,
+            self.in_channels,
+            self.out_channels,
+            &mut self.mapped,
+        );
         match &mut self.resampling {
             None => out.extend(self.mapped.iter().map(|&sample| quantize(sample))),
             Some(resampling) => {
@@ -151,10 +156,11 @@ impl Resampling {
                 break;
             };
             let indexing = partial.map(|len| Indexing::new().partial_len(len));
-            let Ok((_, produced)) =
-                self.fft
-                    .process_into_buffer(&input_adapter, &mut output_adapter, indexing.as_ref())
-            else {
+            let Ok((_, produced)) = self.fft.process_into_buffer(
+                &input_adapter,
+                &mut output_adapter,
+                indexing.as_ref(),
+            ) else {
                 break;
             };
             self.pending.drain(..frames * channels);
@@ -237,7 +243,9 @@ mod tests {
     #[test]
     fn passthrough_at_48k_is_bit_exact() {
         let mut normalizer = Normalizer::new(format(48_000, 1), 1).unwrap();
-        let input: Vec<f32> = (0..1000).map(|i| f32::from(i as i16 - 500) / 32768.0).collect();
+        let input: Vec<f32> = (0..1000)
+            .map(|i| f32::from(i as i16 - 500) / 32768.0)
+            .collect();
         let mut out = Vec::new();
         normalizer.push(&input, &mut out);
         normalizer.finish(&mut out);
@@ -252,8 +260,9 @@ mod tests {
             let frames = (f64::from(rate) * seconds) as usize;
             let input: Vec<f32> = (0..frames)
                 .flat_map(|n| {
-                    let value =
-                        (2.0 * std::f64::consts::PI * 1000.0 * n as f64 / f64::from(rate)).sin() as f32 * 0.5;
+                    let value = (2.0 * std::f64::consts::PI * 1000.0 * n as f64 / f64::from(rate))
+                        .sin() as f32
+                        * 0.5;
                     [value, value]
                 })
                 .collect();
@@ -270,9 +279,15 @@ mod tests {
                 .windows(2)
                 .filter(|pair| (pair[0] < 0) != (pair[1] < 0))
                 .count();
-            assert!((1990..=2010).contains(&crossings), "rate {rate}: {crossings} crossings");
+            assert!(
+                (1990..=2010).contains(&crossings),
+                "rate {rate}: {crossings} crossings"
+            );
             let peak = middle.iter().map(|s| s.unsigned_abs()).max().unwrap();
-            assert!((15_500..=17_200).contains(&peak), "rate {rate}: peak {peak}");
+            assert!(
+                (15_500..=17_200).contains(&peak),
+                "rate {rate}: peak {peak}"
+            );
         }
     }
 }

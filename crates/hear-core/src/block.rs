@@ -33,8 +33,9 @@ pub struct StreamFormat {
 /// Complete interleaved frames with a monotonic position.
 ///
 /// `samples` holds `frames() * format.channels` values in `[-1.0, 1.0]`.
-/// `start_frame` counts frames delivered by the session before this block,
-/// in the source's own sample rate.
+/// `start_frame` is the block's position in the source's own sample rate,
+/// counted from the first delivered frame. Lost frames of known length advance
+/// it, so a gap between blocks is visible in the positions.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioBlock {
     pub format: StreamFormat,
