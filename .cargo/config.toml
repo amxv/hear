@@ -1,0 +1,4 @@
+# Core Audio process taps, which record system audio, need macOS 14.2. Rust and
+# the capture library's Objective-C are both built for it.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "14.2"

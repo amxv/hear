@@ -1,36 +1,42 @@
 #!/usr/bin/env bash
-# Cross-compiles a runnable macOS binary on Linux for testing on a Mac.
+# Cross-compiles a macOS binary on the Linux sandbox for testing on a Mac.
 # Release archives are built natively in GitHub Actions instead.
 #
 # usage: build-macos.sh [aarch64-apple-darwin|x86_64-apple-darwin] [CARGO ARGS...]
 #
-# hear has no C sources and its macOS bindings are pure Rust, so only linking
-# needs Apple's libraries, and only the names they export. This script links
-# with the Rust toolchain's own lld against text stubs it writes from the
-# symbols the program asks for, so no Apple SDK is involved. A symbol assigned
-# to the wrong library links here and fails when the program starts: run
-# `hear --version` on the Mac first. lld signs the result ad hoc.
+# The capture library contains one Objective-C file, so this needs Apple's
+# headers: run scripts/send-macos-sdk.sh on the Mac once per sandbox. The Rust
+# toolchain's own lld links and signs the result ad hoc.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 target="${1:-aarch64-apple-darwin}"
 shift || true
-# Core Audio process taps, which record system audio, need macOS 14.2.
-export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.2}"
-rustup target add "$target" >/dev/null 2>&1
-
-stubs="$PWD/target/macos-stubs/$target"
-mkdir -p "$stubs"
-log="$stubs/link.log"
-key="$(tr a-z- A-Z_ <<<"$target")"
-export SDKROOT="$stubs" # rustc looks for an SDK and warns without one
-export "CARGO_TARGET_${key}_LINKER=rust-lld"
-export "CARGO_TARGET_${key}_RUSTFLAGS=-Clinker-flavor=ld64.lld -Lnative=$stubs -Clink-arg=-F$stubs -Clink-arg=--error-limit=0"
-
-python3 scripts/macos-stubs.py "$stubs" </dev/null
-cargo clean --release --target "$target" --package hear 2>/dev/null # links again
-if ! cargo build --locked --release --target "$target" "$@" >"$log" 2>&1; then
-  python3 scripts/macos-stubs.py "$stubs" <"$log"
-  cargo build --locked --release --target "$target" "$@"
+archive="$HOME/.hear-build/macos-sdk.tar.xz"
+if [[ ! -f "$archive" ]]; then
+  echo "This sandbox has no macOS SDK. On the Mac, run scripts/send-macos-sdk.sh." >&2
+  exit 3
 fi
+
+# Unpacked outside the home: thousands of small files slow every restore.
+work=/tmp/hear-macos
+if [[ ! -f "$work/sdk/SDKSettings.json" || "$archive" -nt "$work/sdk" ]]; then
+  rm -rf "$work"
+  mkdir -p "$work/sdk" "$work/bin"
+  tar -xJf "$archive" -C "$work/sdk"
+  touch "$work/sdk"
+fi
+export SDKROOT="$work/sdk"
+
+# The library's build script calls clang and ar as they are on a Mac.
+printf '#!/bin/sh\nexec /usr/bin/clang -target "%s" -isysroot "%s" "$@"\n' \
+  "${target/aarch64/arm64}" "$SDKROOT" >"$work/bin/clang"
+printf '#!/bin/sh\nexec llvm-ar "$@"\n' >"$work/bin/ar"
+chmod +x "$work/bin/clang" "$work/bin/ar"
+
+rustup target add "$target" >/dev/null 2>&1
+key="$(tr a-z- A-Z_ <<<"$target")"
+export "CARGO_TARGET_${key}_LINKER=rust-lld"
+export "CARGO_TARGET_${key}_RUSTFLAGS=-Clinker-flavor=ld64.lld"
+PATH="$work/bin:$PATH" cargo build --locked --release --target "$target" "$@"
 echo "target/$target/release/hear"

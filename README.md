@@ -24,8 +24,9 @@ you, and stay there until you remove them. Recordings longer than 9 minutes
 an audio-capable model can open every one. A path you name always gets one file.
 hear never replaces an existing file.
 
-A recording either finishes completely or saves nothing. Silence, lost audio, a
-changed default output and Ctrl-C all end it with a specific error.
+A recording stays on the output that was the default when it started. It either
+finishes completely or saves nothing. Silence, lost audio, a removed output and
+Ctrl-C all end it with a specific error.
 
 ## For scripts and agents
 
@@ -35,7 +36,7 @@ one JSON object per line on stdout: `ready` when the source is armed, then
 with no fixed sleep.
 
 ```json
-{"schemaVersion":1,"event":"ready","target":{"kind":"defaultOutput","scope":"deviceMix","name":"Default output","id":null,"pid":null,"backend":"pipewire"},"source":{"sampleRate":48000,"channels":2,"sampleFormat":"f32"},"output":{"sampleRate":48000,"channels":1},"requestedSeconds":3.0}
+{"schemaVersion":1,"event":"ready","target":{"kind":"defaultOutput","scope":"deviceMix","name":"Built-in Audio","id":"alsa_output.pci-0000_00_1f.3.analog-stereo","pid":null,"backend":"pipewire"},"source":{"sampleRate":48000,"channels":2,"sampleFormat":"f32"},"output":{"sampleRate":48000,"channels":1},"requestedSeconds":3.0}
 ```
 
 Files are always listed in order in `clips`, even when there is one. The exact
@@ -52,13 +53,12 @@ shapes are in [schemas/hear-v1.schema.json](schemas/hear-v1.schema.json).
 
 | Platform | Default output | One app |
 |---|---|---|
-| Linux with PipeWire | Tested on Ubuntu 24.04 with a virtual output | Not yet |
+| Linux with PipeWire | Tested on Ubuntu 24.04 with virtual outputs | Not yet |
 | macOS 14.2 or later | Compiles, capture untested | Not yet |
 | Windows | Compiles, capture untested | Not yet |
 
-Linux needs `libpipewire-0.3` and `libasound`, which desktop distributions
-include. On macOS and Windows, hear refuses an output device that also has a
-microphone, because it cannot yet record only its output.
+Linux needs PipeWire 0.3.65 or later, which current desktop distributions
+include. hear finds it when you record, and says so if it is missing.
 
 ## Development
 

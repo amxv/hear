@@ -16,22 +16,20 @@ linux-smoke = "just linux-smoke"
 mac = "just build-macos"
 
 [[ensure]]
-# Build and test prerequisites: just, the native headers cpal's ALSA and
-# PipeWire hosts link against, clang for their bindgen step, and a PipeWire
-# user session (server, session manager, pulse shim and tools) for the live
-# Linux smoke capture.
+# just, clang and llvm-ar for macOS cross-compiles, and a PipeWire session with
+# its tools for the live Linux capture tests. hear itself links none of these.
 name = "system-packages"
 check = '''
 command -v just >/dev/null && command -v pw-play >/dev/null && command -v pactl >/dev/null \
   && command -v wireplumber >/dev/null && command -v dbus-run-session >/dev/null \
-  && pkg-config --exists libpipewire-0.3 alsa && command -v clang >/dev/null \
+  && command -v clang >/dev/null && command -v llvm-ar >/dev/null \
   && command -v ffmpeg >/dev/null
 '''
 run = '''
 set -e
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-  just pkg-config clang libclang-dev libasound2-dev libpipewire-0.3-dev \
+  just clang llvm \
   pipewire pipewire-pulse pipewire-bin wireplumber pulseaudio-utils dbus dbus-user-session \
   ffmpeg python3
 '''

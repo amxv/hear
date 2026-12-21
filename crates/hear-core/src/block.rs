@@ -7,18 +7,10 @@ use serde::Serialize;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SampleFormat {
-    I8,
     I16,
     I24,
     I32,
-    I64,
-    U8,
-    U16,
-    U24,
-    U32,
-    U64,
     F32,
-    F64,
 }
 
 /// Rate, channel count and native encoding of a stream.

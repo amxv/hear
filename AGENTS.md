@@ -9,7 +9,7 @@ where things live, the contracts to preserve and how to verify a change.
   terminals or JSON framing.
   - `session.rs`, `target.rs`, `block.rs`: the capture contract every platform
     implements.
-  - `native.rs`: the only module that names the capture library (cpal).
+  - `native.rs`: the only module that names the capture library.
   - `replay.rs`: the deterministic source for tests, behind the `replay` feature.
   - `normalize.rs`, `levels.rs`, `writer.rs`, `publish.rs`, `record.rs`: source
     frames to 48 kHz PCM16, measurements, WAV files, safe publication, and the
@@ -31,8 +31,11 @@ where things live, the contracts to preserve and how to verify a change.
 - A session is armed when it opens. `ready` is announced before the first
   audible sample, so callers can start playback without sleeping.
 - Positions are counted in frames. Seconds appear only in results.
-- The realtime callback never blocks, allocates, logs or does I/O. A full buffer
-  loses frames, and the loss is reported at its exact position.
+- The library's realtime callback never waits for hear. A reader thread moves
+  audio into a queue of several seconds. If that fills, frames are lost and the
+  loss is reported at its position.
+- The default output is resolved once, when the session opens. A later change of
+  default does not move the recording. A removed device ends it.
 - A recording is complete or it does not exist. Files are staged privately and
   published without replacing anything.
 - Capture never widens. An unsupported or lost target is an error, and no input
@@ -41,10 +44,23 @@ where things live, the contracts to preserve and how to verify a change.
 
 ## Decisions
 
-- cpal provides capture on all three systems through safe Rust. Its default
-  streams follow a changed default device, so hear ends the session with
-  `target_lost` instead. On macOS and Windows it opens the inputs of a device
-  that has both directions, so hear refuses those devices.
+- [capture-system-or-process-audio](https://crates.io/crates/capture-system-or-process-audio)
+  1.4.2 provides capture on all three systems, pinned to an exact version. Its
+  public crate is safe Rust. It captures one app or a chosen output, identifies
+  processes by ID and start time, and refuses a scope it cannot provide instead
+  of recording more. PipeWire is loaded at run time, so hear starts without it.
+  - Its fallbacks to PulseAudio and ScreenCaptureKit are off: one backend per
+    system, no silent switch and no screen recording permission.
+  - It is new (first released in November 2026) and has one author. Read the
+    source of every update before changing the pin.
+  - Its macOS part contains Objective-C, so building for a Mac needs Apple's SDK.
+  - On Linux it asks PipeWire for low latency. Other playing audio can click
+    once when a recording ends.
+- Rejected: cpal 0.18.2 has no app capture, follows a changed default output,
+  opens the microphone of a macOS output that has one, and links PipeWire and
+  ALSA into the binary. flexaudio 0.8.2 also links PipeWire, matches apps by process
+  ID alone, captures one process rather than its tree on macOS, and brings
+  microphone and noise removal code.
 - WAV writing uses hound and rate conversion uses rubato. Recording starts no
   other program.
 - Automatic files hold 540 s in mono or 270 s in stereo, which keeps each under
@@ -62,15 +78,15 @@ boatparty run linux-smoke   # real capture from a private PipeWire session
 boatparty run mac           # a macOS binary, then `boatparty fetch` it
 ```
 
-On Linux run the `just` recipes of the same names. Building needs
-`libpipewire-0.3-dev`, `libasound2-dev`, `libclang-dev` and `pkg-config`.
+On Linux run the `just` recipes of the same names. No audio library is needed to
+build.
 
 Test builds read `HEAR_TEST_SOURCE`, documented in `replay.rs`. Release builds
 do not contain it. To measure an optimized build with it, use
 `cargo build --release --features hear-core/replay --target-dir target/replay`.
 
-The macOS binary links against generated stubs, so run `hear --version` on the
-Mac before relying on it.
+Before the first `boatparty run mac` on a new sandbox, run
+`scripts/send-macos-sdk.sh` on the Mac. It copies Apple's headers from Xcode.
 
 ## Docs and releases
 

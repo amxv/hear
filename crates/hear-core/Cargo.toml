@@ -16,17 +16,16 @@ name = "hear_core"
 
 [features]
 default = ["native"]
-# Native OS capture through cpal (PipeWire on Linux, Core Audio, WASAPI).
-native = ["dep:cpal", "dep:rtrb"]
+# Native OS capture. PipeWire is loaded at run time, never linked.
+native = ["dep:capture"]
 # Deterministic replay source selected by HEAR_TEST_SOURCE. Test builds only;
 # release and dist builds never enable it.
 replay = []
 
 [dependencies]
-cpal = { version = "0.18.2", features = ["pipewire"], optional = true }
+capture = { package = "capture-system-or-process-audio", version = "=1.4.2", optional = true }
 getrandom = "0.4.4"
 hound = "3.5.1"
-rtrb = { version = "0.4.1", optional = true }
 rubato = { version = "5.1.1", default-features = false, features = ["fft_resampler"] }
 serde.workspace = true
 

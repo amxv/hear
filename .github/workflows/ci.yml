@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/ci.yml"
       - ".github/workflows/release.yml"
+      - ".cargo/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
@@ -22,6 +23,7 @@ on:
     paths:
       - ".github/workflows/ci.yml"
       - ".github/workflows/release.yml"
+      - ".cargo/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
@@ -55,11 +57,8 @@ jobs:
           toolchain: 1.100.1
           components: clippy,rustfmt
 
-      - name: Install audio libraries
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends \
-            just pkg-config libclang-dev libasound2-dev libpipewire-0.3-dev
+      - name: Install just
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq just
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2

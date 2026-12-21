@@ -43,7 +43,9 @@ def finish(child):
 
 
 def play(path, sink="hear_test"):
-    return subprocess.Popen(["pw-play", "--target", sink, str(path)])
+    # Not pw-play: on a null sink, PipeWire 1.0.5 silences it when another
+    # client changes the latency of the graph.
+    return subprocess.Popen(["paplay", f"--device={sink}", str(path)])
 
 
 def nodes():
@@ -123,13 +125,54 @@ check(
     seconds=round(took, 3),
 )
 
-child, _ = start("30", "--events")
+# The recording stays on the output that was the default when it started.
+other = OUT / "other.wav"
+audio.write_tone(other, 5, [2300, 2300])
+audio.write_tone(tone, 5, [1000, 1700])
+child, ready = start("record", "3", str(OUT / "pinned.wav"), "--stereo", "--events")
 time.sleep(0.5)
 subprocess.run(["pactl", "set-default-sink", "hear_other"], check=True)
+time.sleep(0.3)
+# Only now: the session moves players from the old default to the new one.
+players = [play(tone), play(other, "hear_other")]
+done, _ = finish(child)
+[player.kill() for player in players]
+late = [channel[96000:139200] for channel in audio.read(OUT / "pinned.wav")] if done["event"] == "complete" else []
+levels = [{hz: round(audio.level(channel, hz), 1) for hz in (1000, 1700, 2300)} for channel in late]
+check(
+    "changed default leaves the recording in place",
+    late and ready["target"]["id"] == "hear_test" and levels[0][1000] > -9 and levels[1][1700] > -9
+    and all(level[2300] < -48 for level in levels),
+    target=done.get("target"),
+    levels=levels,
+)
+
+module = subprocess.check_output(["pactl", "load-module", "module-null-sink", "sink_name=hear_gone"], text=True).strip()
+subprocess.run(["pactl", "set-default-sink", "hear_gone"], check=True)
+time.sleep(0.5)
+child, ready = start("30", "--events")
+time.sleep(0.5)
+sent = time.monotonic()
+subprocess.run(["pactl", "unload-module", module], check=True)
 last, _ = finish(child)
-check("changed default stops capture", child.returncode == 1 and last["code"] == "target_lost", error=last)
+check(
+    "removed device stops capture",
+    ready["target"]["id"] == "hear_gone" and child.returncode == 1 and last["code"] == "target_lost",
+    error=last,
+    seconds=round(time.monotonic() - sent, 3),
+)
 subprocess.run(["pactl", "set-default-sink", "hear_test"], check=True)
 time.sleep(0.5)
+
+missing = {**ENV, "CSPA_PIPEWIRE_SO": "libmissing.so"}
+child = subprocess.run([HEAR, "1", "--json"], env=missing, capture_output=True, text=True)
+error = json.loads(child.stderr)
+usage = subprocess.run([HEAR, "--help"], env=missing, capture_output=True, text=True)
+check(
+    "missing PipeWire library",
+    child.returncode == 1 and error["code"] == "missing_dependency" and usage.returncode == 0,
+    error=error,
+)
 
 child, _ = start("30", "--events")
 time.sleep(0.5)
