@@ -30,4 +30,4 @@ python3 scripts/check_release.py DIRECTORY
 
 This checks downloaded artifacts: checksums, contents, a notice for every linked crate, the system each program is built for, the glibc it needs, and that no private path or test-only code got in. It also runs the program that fits the machine. `scripts/test-host/examples.py` runs every example of this documentation with a given program on Linux.
 
-The steps of a release, and what must be settled before the first one, are in the repository: `.agents/skills/release/SKILL.md` and `CONTRIBUTORS.md`.
+The steps of a release are in the repository, in `.agents/skills/release/SKILL.md`.

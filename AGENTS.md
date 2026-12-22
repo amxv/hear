@@ -64,7 +64,7 @@ where things live, the contracts to preserve and how to verify a change.
   live commands react and what they use, `cuts.py` compares ways to cut.
 - `docs/`: a separate Astro/ZueDocs workspace with its own Bun lockfile, published at
   https://hear.ashray.xyz. `docs/src/landing/` is the landing page, which has a design
-  of its own. `CONTRIBUTORS.md` lists what a launch still needs.
+  of its own.
 
 ## Contracts
 

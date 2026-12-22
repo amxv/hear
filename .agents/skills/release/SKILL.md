@@ -14,9 +14,6 @@ completely, so tag only when the user asked for this release.
 notes and `dist-workspace.toml` the artifacts. There is no other way of publishing:
 no install script, no crates.io.
 
-For the first release, settle everything under "Before the first release" in
-`CONTRIBUTORS.md` before you go on.
-
 ## 1. Look at the state
 
 ```bash
