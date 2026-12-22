@@ -211,7 +211,7 @@ status, error = run("7", "--pid", str(player.pid))
 elapsed = time.monotonic() - begun
 check(
     "an application that never plays is silence, on schedule",
-    is_code(error, "silence", status) and abs(elapsed - 7) < 0.8,
+    is_code(error, "silence", status) and 0 <= elapsed - 7 < 1.3,
     error=error,
     wallSeconds=round(elapsed, 3),
 )

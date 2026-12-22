@@ -64,11 +64,11 @@ Measured once for each command on one Mac and one Linux machine, over 20 seconds
 
 | While `wait`, `record`, `monitor`, `stream` or `watch` runs on | MacBook Air, macOS 27.2 | Virtual machine with 4 processors, Ubuntu 24.04 |
 |---|---|---|
-| An application that plays | 0.6 to 0.8 % of one processor core | 1.7 to 1.8 % |
-| An application that is quiet | 1.2 to 1.4 % | 3.3 to 3.4 % |
+| An application that plays | 0.6 to 0.8 % of one processor core | 1.8 to 1.9 % |
+| An application that is quiet | 1.2 to 1.4 % | 3.1 to 3.4 % |
 | An application that sends silence, as many paused players do | 2.0 to 2.2 % | Not measured |
 | An application that has not used audio since it was opened | 3.5 to 4.2 % | Not measured |
-| An output | Not measured for long | 0.9 to 1.0 % |
+| An output | Not measured for long | 1.0 to 1.3 % |
 
 They use 5 to 13 MB of memory. A watch adds 11 MB for each minute it keeps, and in a run of 30 minutes on each system that did not grow. They start no other program, and only `record` writes to disk. When none of them runs, nothing of hear is running.
 

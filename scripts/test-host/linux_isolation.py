@@ -143,6 +143,7 @@ for kind in ("device", "app"):
         before=before["links"],
         during=during["links"],
         after=after["links"],
+        error=last if last["event"] == "error" else None,
     )
     stop(player)
 
