@@ -54,7 +54,11 @@ fi
 for sink in hear_test hear_other; do
   pactl load-module module-null-sink "sink_name=$sink" "sink_properties=device.description=$sink" >/dev/null
 done
-pactl set-default-sink hear_test
-for _ in {1..100}; do [[ "$(pactl get-default-sink)" == hear_test ]] && break; sleep 0.05; done
+# Fails until the session manager is ready.
+for _ in {1..100}; do
+  pactl set-default-sink hear_test 2>/dev/null || true
+  [[ "$(pactl get-default-sink)" == hear_test ]] && break
+  sleep 0.05
+done
 
 "$@"

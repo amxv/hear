@@ -4,6 +4,7 @@
 //! bounded channel holding several seconds, so a slow disk cannot lose frames,
 //! and applies the idle rule of [`crate::session`].
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Weak};
@@ -21,6 +22,9 @@ const IDLE_AFTER: Duration = Duration::from_millis(200);
 const IDLE_MARGIN: Duration = Duration::from_millis(50);
 /// How often an idle target is checked.
 const CHECK_INTERVAL: Duration = Duration::from_millis(250);
+/// How long a target may look busy without delivering anything. A player that
+/// has just started needs a moment.
+const DOUBT_LIMIT: Duration = Duration::from_millis(500);
 
 /// What the reader thread sends. Losses and the final error keep their place
 /// among the blocks.
@@ -39,6 +43,8 @@ pub(super) trait Source: Send {
 /// What one read brought besides samples.
 #[derive(Default)]
 pub(super) struct Read {
+    /// Time missing before the samples, although the source did not seem idle.
+    pub missing: Option<Gap>,
     /// Frames lost after the samples: `Some(None)` when their number is unknown.
     pub lost: Option<Option<u64>>,
     /// The source delivers nothing further, and why.
@@ -63,9 +69,17 @@ pub(super) struct Doubt {
     pub last_sound: Instant,
     /// Gone when nobody waits for the answer any more.
     asked: Weak<()>,
+    remains: Cell<bool>,
 }
 
 impl Doubt {
+    /// Says that the target is alive and may still be playing. Nothing is then
+    /// confirmed as silence.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(super) fn remain(&self) {
+        self.remains.set(true);
+    }
+
     /// Something else arrived meanwhile, so the answer is not needed.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(super) fn is_settled(&self) -> bool {
@@ -98,8 +112,19 @@ impl<S: Source> Reader<S> {
             let doubtful = self.doubt_zeros && samples.iter().all(|&sample| sample == 0.0);
             if frames > 0 && !doubtful {
                 // Audio proves the target alive, and everything before it.
-                let silence = std::mem::take(&mut held) + idle.resumed(frames, position);
-                self.queue.silence(self.format, silence);
+                let held = std::mem::take(&mut held);
+                let gap = match (idle.resumed(frames, position), read.missing) {
+                    // The source was not idle, although it looked like it.
+                    (Some(Gap::Silence(frames)), Some(Gap::Lost(_))) => Gap::Lost(frames),
+                    (resumed, missing) => resumed.or(missing).unwrap_or(Gap::Silence(0)),
+                };
+                match gap {
+                    Gap::Silence(frames) => self.queue.silence(self.format, held + frames),
+                    Gap::Lost(frames) => {
+                        self.queue.silence(self.format, held);
+                        self.queue.loss(Some(frames));
+                    }
+                }
                 self.queue.block(self.format, samples.clone());
             } else {
                 if frames > 0 {
@@ -135,6 +160,15 @@ impl<S: Source> Reader<S> {
     }
 }
 
+/// Frames that stand for time in which nothing arrived.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Gap {
+    /// The target played nothing.
+    Silence(u64),
+    /// It may have played something that did not arrive.
+    Lost(u64),
+}
+
 /// Silence that a check confirmed, in frames.
 #[derive(Default)]
 struct Confirmed {
@@ -151,7 +185,8 @@ struct Pending {
     about_idle: bool,
     /// Frames held back when it started, which it can confirm.
     held: u64,
-    answer: Receiver<Result<()>>,
+    /// Whether the target is certainly quiet.
+    answer: Receiver<Result<bool>>,
     _asked: Arc<()>,
 }
 
@@ -168,6 +203,8 @@ struct Idle {
     /// Set once a check found the target alive in this idle time. Before that,
     /// hear itself may have been held up while the source played.
     confirmed: bool,
+    /// Since when the checks cannot say that the target is quiet.
+    doubted: Option<Instant>,
     next_check: Instant,
     pending: Option<Pending>,
 }
@@ -182,6 +219,7 @@ impl Idle {
             check,
             idle: false,
             confirmed: false,
+            doubted: None,
             next_check: now,
             pending: None,
         }
@@ -194,16 +232,24 @@ impl Idle {
     }
 
     /// Audio arrived. It proves the target alive, so the rest of an idle time
-    /// before it is silence.
-    fn resumed(&mut self, frames: u64, position: u64) -> u64 {
+    /// before it is silence, unless the checks doubted that for long. `None` when
+    /// the source was not idle.
+    fn resumed(&mut self, frames: u64, position: u64) -> Option<Gap> {
         self.pending = None;
         self.last_sound = Instant::now();
-        self.interrupted(frames, position)
+        let was_idle = self.idle;
+        let doubted = self.doubted;
+        let missing = self.interrupted(frames, position);
+        if missing > 0 && doubted.is_some_and(|since| since.elapsed() >= DOUBT_LIMIT) {
+            return Some(Gap::Lost(missing));
+        }
+        was_idle.then_some(Gap::Silence(missing))
     }
 
     /// Frames arrived that prove nothing. Returns the idle time before them.
     fn interrupted(&mut self, frames: u64, position: u64) -> u64 {
         self.confirmed = false;
+        self.doubted = None;
         if !std::mem::take(&mut self.idle) {
             return 0;
         }
@@ -231,7 +277,11 @@ impl Idle {
                 ..
             } = *pending;
             self.pending = None;
-            result?;
+            if !result? {
+                self.doubted.get_or_insert(now);
+                return Ok(Confirmed::default());
+            }
+            self.doubted = None;
             self.confirmed |= about_idle;
             let until = started.checked_sub(IDLE_MARGIN).unwrap_or(started);
             return Ok(Confirmed {
@@ -255,11 +305,12 @@ impl Idle {
                 zeros: !self.idle,
                 last_sound: self.last_sound,
                 asked: Arc::downgrade(&asked),
+                remains: Cell::new(false),
             };
             std::thread::Builder::new()
                 .name("hear-check".to_owned())
                 .spawn(move || {
-                    let _ = sender.send(check(&doubt));
+                    let _ = sender.send(check(&doubt).map(|()| !doubt.remains.get()));
                 })
                 .map_err(|error| HearError::io("Cannot check the source", &error))?;
             self.pending = Some(Pending {
@@ -539,7 +590,7 @@ mod tests {
                 self.breaks.remove(0);
                 return Read {
                     lost: Some(None),
-                    end: None,
+                    ..Read::default()
                 };
             }
             self.player.read(samples)
@@ -599,7 +650,7 @@ mod tests {
             }
             Read {
                 lost: lost.then_some(None),
-                end: None,
+                ..Read::default()
             }
         }
     }
@@ -616,8 +667,111 @@ mod tests {
             std::thread::sleep(Duration::from_secs(60));
             Ok(())
         };
-        let frames = timeline(play(0..200, 900, Arc::new(hung)));
-        assert_eq!(frames.len(), 200);
+        let unsure = |doubt: &Doubt| {
+            doubt.remain();
+            Ok(())
+        };
+        for check in [Arc::new(hung) as Check, Arc::new(unsure)] {
+            let frames = timeline(play(0..200, 900, check));
+            assert_eq!(frames.len(), 200);
+        }
+    }
+
+    #[test]
+    fn a_doubtful_gap_is_silence_when_short_and_lost_when_long() {
+        for (begin, lost) in [(400, false), (1200, true)] {
+            let unsure = |doubt: &Doubt| {
+                doubt.remain();
+                Ok(())
+            };
+            let found = losses(&play(begin..1500, 1600, Arc::new(unsure)));
+            assert_eq!(!found.is_empty(), lost, "audio from {begin} ms");
+            if let [(at, Some(frames))] = found[..] {
+                assert_eq!(at, 0);
+                assert!((begin - 20..=begin + 60).contains(&frames), "{frames}");
+            }
+        }
+    }
+
+    /// Delivers audio, then nothing for 400 ms, and then says what it missed.
+    struct Held {
+        opened: Instant,
+        reads: u32,
+        /// How the audio after the pause is marked.
+        missing: Gap,
+        lost: Option<Option<u64>>,
+    }
+
+    impl Source for Held {
+        fn read(&mut self, samples: &mut Vec<f32>) -> Read {
+            std::thread::sleep(Duration::from_millis(10));
+            let now = self.opened.elapsed().as_millis() as u64;
+            if now > 100 && now < 500 {
+                return Read::default();
+            }
+            samples.resize(20, 0.5);
+            self.reads += u32::from(now >= 500);
+            if self.reads != 1 {
+                return Read::default();
+            }
+            Read {
+                missing: Some(self.missing),
+                lost: self.lost,
+                ..Read::default()
+            }
+        }
+    }
+
+    fn held(missing: Gap, lost: Option<Option<u64>>) -> Vec<(u64, Option<u64>)> {
+        let source = Held {
+            opened: Instant::now(),
+            reads: 0,
+            missing,
+            lost,
+        };
+        let unsure = |doubt: &Doubt| {
+            doubt.remain();
+            Ok(())
+        };
+        losses(&run_with(false, source, 700, Arc::new(unsure)))
+    }
+
+    #[test]
+    fn sound_known_to_be_missed_is_a_counted_loss_in_its_place() {
+        // Although the source looked idle for long enough to be checked.
+        let found = held(Gap::Lost(390), None);
+        let [(at, Some(frames))] = found[..] else {
+            panic!("{found:?}");
+        };
+        assert!((60..=110).contains(&at), "loss at {at}");
+        assert!((380..=460).contains(&frames), "lost {frames}");
+        assert_eq!(held(Gap::Silence(390), None), []);
+    }
+
+    #[test]
+    fn a_break_after_unconfirmed_idle_time_is_a_loss() {
+        let found = held(Gap::Silence(390), Some(None));
+        assert!(matches!(found[..], [(_, None)]), "{found:?}");
+    }
+
+    #[test]
+    fn missed_sound_and_unconfirmed_zeros_keep_their_order() {
+        /// Sound, zeros, and sound after some that was missed.
+        struct Mixed(u32);
+        impl Source for Mixed {
+            fn read(&mut self, samples: &mut Vec<f32>) -> Read {
+                std::thread::sleep(Duration::from_millis(10));
+                self.0 += 1;
+                let value = if (4..=6).contains(&self.0) { 0.0 } else { 0.5 };
+                samples.resize(20, value);
+                Read {
+                    missing: (self.0 == 7).then_some(Gap::Lost(50)),
+                    ..Read::default()
+                }
+            }
+        }
+        let messages = run(Mixed(0), 150, Arc::new(|_| Ok(())));
+        assert_eq!(losses(&messages), [(60, Some(50))]);
     }
 
     #[test]

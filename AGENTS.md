@@ -12,7 +12,8 @@ where things live, the contracts to preserve and how to verify a change.
   - `catalog.rs`: outputs and applications, and how a name or ID finds one.
   - `native/`: the only place that names the capture library. `mod.rs` and
     `reader.rs` are shared, and `linux.rs`, `macos.rs` and `windows.rs` hold what
-    is particular to one system.
+    is particular to one system. `timeline.rs` finds sound that hear missed on
+    PipeWire.
   - `replay.rs`: the deterministic source for tests, behind the `replay` feature.
   - `live.rs`: what live operations share: their observer, deadlines and how a
     loss, failure or cancellation ends them.
@@ -61,9 +62,10 @@ where things live, the contracts to preserve and how to verify a change.
 - The default output is resolved once, when the session opens. A later change of
   default does not move the recording. A removed device ends it.
 - An idle target delivers silence, so positions follow the clock. That silence
-  reaches only as far as the target and the audio service were confirmed alive.
-  Silence therefore always means "played nothing". A target that is gone is
-  `target_lost`, and one that cannot be confirmed runs into the time limit.
+  reaches only as far as the target was confirmed alive and quiet and the audio
+  service answered. Silence therefore always means "played nothing". A target that
+  is gone is `target_lost`, and one that cannot be confirmed runs into the time
+  limit. When sound returns after a longer doubt, the gap is reported as lost.
 - A source that starts, or plays again after idle time, may mark a break of unknown
   length first, as WASAPI does. That is no loss, but only at the very start or once
   a check confirmed the idle time. Any other break is a loss, also after a stall.
@@ -92,8 +94,11 @@ where things live, the contracts to preserve and how to verify a change.
 - hear must not hold up what it records. On macOS a second tap can keep an
   application from starting to play, so one is opened rarely and never while an
   application may be about to start.
-- On macOS opening and listing give up after a time limit and on Ctrl-C. While a
-  permission prompt waits there, no program that newly uses audio gets an answer.
+- On macOS and Linux opening and listing give up after a time limit and on Ctrl-C.
+  While a permission prompt waits on a Mac, no program that newly uses audio gets an
+  answer. On Linux the library waits for ever for a PipeWire server that hangs.
+- Sound that hear missed because it was held up is a loss, at its place and with its
+  length. On PipeWire hear finds it itself, from the time in every packet.
 - Silence can reach a command late, on macOS up to about four seconds after a
   sound. Limits and results count frames, never the time of arrival. The one limit
   on the clock is the stall limit in `live.rs`, and the macOS adapter does not
@@ -118,7 +123,8 @@ where things live, the contracts to preserve and how to verify a change.
   processes by ID and start time, and refuses a scope it cannot provide instead
   of recording more. PipeWire is loaded at run time, so hear starts without it.
   - Its fallbacks to PulseAudio and ScreenCaptureKit are off: one backend per
-    system, no silent switch and no screen recording permission.
+    system, no silent switch and no screen recording permission. On Linux it still
+    asked PulseAudio for a default output, so hear also hides that library from it.
   - It is new (first released in November 2026) and has one author. Read the
     source of every update before changing the pin.
   - Its macOS part contains Objective-C, so building for a Mac needs Apple's SDK.
@@ -126,8 +132,20 @@ where things live, the contracts to preserve and how to verify a change.
     error when macOS refuses to add a process that begins to play later. macOS
     refuses that when hear's terminal has only the screen recording permission,
     so applications need the system audio one.
-  - On Linux it asks PipeWire for low latency. Other playing audio can click
-    once when a recording ends.
+  - It fixes the properties of its PipeWire streams, among them a low latency that
+    made other listeners hear a click. PipeWire takes better ones from the
+    environment, which safe code cannot change in a running process. So on Linux
+    `main` first replaces the process with itself, before any thread, signal handler
+    or lock. `native/linux.rs` lists the properties and why each is there.
+  - On PipeWire it does not notice when hear is held up and misses sound. hear
+    compares the graph time of the packets with the frames received. An output
+    runs evenly, so whole missing blocks are lost. An application may pause, so
+    there a gap counts as lost only if hear's own threads were held up. The gap an
+    overloaded machine leaves in an application's sound can pass as silence when
+    it is shorter than about 15 ms.
+  - It recognizes a PipeWire stream by the process ID its application reports, and
+    never forgets an ID. hear therefore refuses applications in sandboxes with
+    their own process IDs, and stops when a stranger receives a known ID.
 - Rejected: cpal 0.18.2 has no app capture, follows a changed default output,
   opens the microphone of a macOS output that has one, and links PipeWire and
   ALSA into the binary. flexaudio 0.8.2 also links PipeWire, matches apps by process
@@ -174,7 +192,7 @@ Rust is built on Linux only, through boatparty when you work on a Mac:
 ```bash
 boatparty run check-fast    # format and lint
 boatparty run check         # also macOS and Windows lints and every test
-boatparty run linux-smoke   # real capture and selection in a private PipeWire session
+boatparty run linux-smoke   # real capture, live commands and the graph, on private PipeWire
 boatparty run mac           # a macOS binary, then `boatparty fetch` it
 ```
 
@@ -186,7 +204,12 @@ binary. macOS holds the program that runs them responsible, so that program need
 the system audio permission. Never leave a permission prompt open.
 
 On Linux run the `just` recipes of the same names. No audio library is needed to
-build. The file tests need FFmpeg with its usual encoders.
+build. The file tests need FFmpeg with its usual encoders. Two checks of
+`linux-smoke` need sudo without a password and are skipped without it.
+
+A Linux binary needs the glibc of the system it was built on, and on an older one
+the loader warns on stderr at every start. Releases are built on Ubuntu 22.04, so
+test on older systems with a binary built there.
 
 Test builds read `HEAR_TEST_SOURCE`, documented in `replay.rs`. Release builds
 do not contain it. To measure an optimized build with it, use

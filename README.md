@@ -44,7 +44,8 @@ hear 5 --pid 4217
 
 `--app` and `--pid` record one application with its child processes and nothing
 else. The application may be quiet when you start: the time until it plays is
-silence in the file. If it exits, the recording ends with `target_lost`.
+silence in the file. If it exits, the recording ends with `target_lost`. Silence
+always means that nothing was played. When hear cannot be sure, it fails.
 
 On a Mac an application is recorded on the default output only. If it plays on
 another one, the recording ends with an error within a few seconds.
@@ -129,13 +130,30 @@ shapes are in [schemas/hear-v1.schema.json](schemas/hear-v1.schema.json).
 
 | Platform | Default output | One app |
 |---|---|---|
-| Linux with PipeWire | Tested on Ubuntu 24.04 with virtual outputs | Tested on Ubuntu 24.04 with virtual outputs |
+| Linux with PipeWire | Tested on Ubuntu 24.04, Debian 12 and 13 with virtual outputs | Tested on the same systems |
 | macOS 14.2 or later | Tested on macOS 27.2 with Apple silicon | Tested on macOS 27.2 with Apple silicon, default output only |
 | Windows 10 version 2004 or later | Capture untested | Needs Windows 11 or Server 2022. Starts and stops on Server 2025, sound and isolation untested |
 
-Linux needs PipeWire 0.3.65 or later, which current desktop distributions
-include. hear finds it when you record, and says so if it is missing. FFmpeg and
-ffprobe are found the same way, only by the commands that need them.
+FFmpeg and ffprobe are looked for only by the commands that need them.
+
+### Linux
+
+hear needs glibc 2.34 and, to record, PipeWire 0.3.65 with a session manager such
+as WirePlumber. Ubuntu 22.10, Debian 12 and later have them. PipeWire is looked
+for when you record, so everything else works without it, also on Ubuntu 22.04.
+The ARM64 binary was tested under emulation on Debian 12.
+
+- Recording changes nothing for others: other programs keep playing to the same
+  outputs without a click.
+- One application in Flatpak, or in another sandbox with its own process IDs,
+  cannot be recorded alone. hear says so. Record the output instead.
+- On an output with more than two channels, recording one application takes only
+  its front left and right channels. Recording the output takes all of them.
+- hear trusts the process ID that an application reports to PipeWire. A program
+  that reports a false one is recorded as the other.
+- A patchbay such as Helvum can link more sources to a running recording.
+- Before PipeWire 0.3.76, a mute or volume set on hear in a mixer also applies to
+  later recordings.
 
 ## Development
 

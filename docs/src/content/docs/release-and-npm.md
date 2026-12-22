@@ -25,6 +25,8 @@ Do not hand-edit `.github/workflows/release.yml`. Change `dist-workspace.toml` a
 - x64 Linux
 - x64 Windows
 
+The Linux binaries are built on Ubuntu 22.04 and need glibc 2.34 or later. PipeWire is loaded when hear records and is not a dependency of the package.
+
 ## Installers
 
 The same release graph generates:

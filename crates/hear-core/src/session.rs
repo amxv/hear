@@ -12,11 +12,12 @@
 //! While its target is alive, that time still passes: a session delivers it as
 //! ordinary blocks of silence, so positions follow the clock and a fixed take
 //! ends on schedule. A session delivers such silence only up to a moment at
-//! which it confirmed that the target still exists and the audio service still
-//! answers. The same goes for digital silence from a system that also delivers it
-//! for a target that is gone. Silence therefore always means "played nothing". A
-//! target that is gone ends the session as `target_lost`, and one whose state is
-//! unknown delivers [`SessionEvent::Idle`] until the caller's own limit.
+//! which it confirmed that the target still exists and is quiet, and that the
+//! audio service still answers. The same goes for digital silence from a system
+//! that also delivers it for a target that is gone. Silence therefore always means
+//! "played nothing". A target that is gone ends the session as `target_lost`, and
+//! one whose state is unknown delivers [`SessionEvent::Idle`] until the caller's
+//! own limit. If audio returns after a longer doubt, the time between is a loss.
 
 use std::time::Instant;
 
@@ -55,6 +56,15 @@ pub trait CaptureSession: Send {
     fn next_event(&mut self, deadline: Instant) -> SessionEvent;
     /// Releases the source. Safe to call more than once.
     fn stop(&mut self);
+}
+
+/// Prepares this process for native capture. Call it first in `main`, before any
+/// thread or signal handler: on Linux it starts the program again, with the same
+/// process ID and arguments, because PipeWire reads how to treat hear's streams
+/// from the environment.
+pub fn prepare_process() {
+    #[cfg(feature = "native")]
+    crate::native::prepare_process();
 }
 
 /// Opens and arms a session for `selector`.

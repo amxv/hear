@@ -16,6 +16,8 @@ mod reader;
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
 mod platform;
+#[cfg(target_os = "linux")]
+mod timeline;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,12 +43,22 @@ use reader::{Alive, Message, QUEUED_BLOCKS, Queue, Read, Reader, Source, broken}
 const BLOCK_MILLIS: u32 = 20;
 /// Longest wait for a full block, which also bounds the reaction to a stop.
 const READ_TIMEOUT: Duration = Duration::from_millis(50);
-/// How long opening may take, which includes answering a permission prompt.
-const OPEN_LIMIT: Duration = Duration::from_secs(60);
+/// How long opening may take. On macOS that includes answering a permission prompt.
+const OPEN_LIMIT: Duration = Duration::from_secs(if cfg!(target_os = "macos") { 60 } else { 10 });
 /// How long the audio service may take to list what it has.
 const LIST_LIMIT: Duration = Duration::from_secs(10);
 /// How long the library may take to release its native objects.
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(2);
+/// Longest wait for the first audio of an output, which PipeWire delivers all the
+/// time.
+#[cfg(target_os = "linux")]
+const FIRST_AUDIO_LIMIT: Duration = Duration::from_secs(2);
+
+/// Call first in `main`. On Linux this starts the program again.
+pub(crate) fn prepare_process() {
+    #[cfg(target_os = "linux")]
+    platform::prepare_process();
+}
 
 pub(crate) fn open(
     selector: &TargetSelector,
@@ -66,17 +78,18 @@ pub(crate) fn applications() -> Result<Vec<Application>> {
     guarded(LIST_LIMIT, &CancelToken::new(), applications_now)
 }
 
-/// Runs `work`, on macOS with a time limit: while a permission prompt is open,
-/// macOS answers no program that starts to use audio.
+/// Runs `work` with a time limit. While a permission prompt is open, macOS answers
+/// no program that starts to use audio, and the library waits for ever for a
+/// PipeWire server that hangs. On Windows it has limits of its own.
 fn guarded<T: Send + 'static>(
     limit: Duration,
     cancel: &CancelToken,
     work: impl FnOnce() -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    if cfg!(target_os = "macos") {
-        within(limit, cancel, work)
-    } else {
+    if cfg!(windows) {
         work()
+    } else {
+        within(limit, cancel, work)
     }
 }
 
@@ -103,16 +116,25 @@ fn within<T: Send + 'static>(
                 return Err(HearError::new(ErrorCode::Interrupted, "Interrupted"));
             }
             Err(RecvTimeoutError::Timeout) if Instant::now() < end => {}
-            // The prompt may be another program's, and it outlives that program.
-            Err(_) => {
-                return Err(HearError::new(
-                    ErrorCode::AccessDenied,
-                    "The audio service does not answer",
-                )
-                .with_hint("Look for a macOS prompt that asks to record system audio, perhaps for another program, and answer it. Then retry."));
-            }
+            Err(_) => return Err(no_answer()),
         }
     }
+}
+
+fn no_answer() -> HearError {
+    // The prompt may be another program's, and it outlives that program.
+    let (code, hint) = if cfg!(target_os = "macos") {
+        (
+            ErrorCode::AccessDenied,
+            "Look for a macOS prompt that asks to record system audio, perhaps for another program, and answer it. Then retry.",
+        )
+    } else {
+        (
+            ErrorCode::BrokenSource,
+            "Restart the audio service or sign in again, then retry.",
+        )
+    };
+    HearError::new(code, "The audio service does not answer").with_hint(hint)
 }
 
 fn open_now(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
@@ -143,7 +165,9 @@ fn open_now(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
     let alive = service.extend(alive);
     #[cfg(target_os = "macos")]
     let check = platform::idle_check(Arc::clone(&alive), &native_target, &discovery)?;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    let check = platform::idle_check(Arc::clone(&alive), target.pid);
+    #[cfg(windows)]
     let check: reader::Check = {
         let alive = Arc::clone(&alive);
         Arc::new(move |_| alive())
@@ -178,6 +202,8 @@ fn open_now(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
         alive,
         #[cfg(windows)]
         service,
+        #[cfg(target_os = "linux")]
+        guard: platform::Guard::new(target.pid, format.sample_rate)?,
     };
     let reader = Reader {
         source,
@@ -197,13 +223,20 @@ fn open_now(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
             reader.run();
         })
         .map_err(|error| HearError::io("Cannot start the capture thread", &error))?;
-    Ok(Box::new(NativeSession {
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    let mut session = NativeSession {
         target,
         format,
         receiver,
+        first: None,
         stop,
         thread: Some(thread),
-    }))
+    };
+    #[cfg(target_os = "linux")]
+    if session.target.pid.is_none() {
+        session.await_audio()?;
+    }
+    Ok(Box::new(session))
 }
 
 fn request(target: capture::CaptureTarget) -> Result<CaptureRequest> {
@@ -247,6 +280,10 @@ fn running(discovery: &Discovery) -> Result<Vec<(Application, capture::CaptureTa
         .into_iter()
         .filter_map(|target| {
             let pid = target.pid().filter(|&pid| pid != std::process::id())?;
+            #[cfg(target_os = "linux")]
+            if !platform::is_application(pid) {
+                return None;
+            }
             Some((application(&target, pid), target))
         })
         .collect())
@@ -315,6 +352,8 @@ fn process(
             (application(&process, pid), process)
         }
     };
+    #[cfg(target_os = "linux")]
+    platform::check_application(pid, &application.name)?;
     let target = CaptureTarget {
         kind: TargetKind::Application,
         scope: TargetScope::ProcessTree,
@@ -362,6 +401,8 @@ fn exited() -> HearError {
 fn discovery() -> Result<Discovery> {
     #[cfg(windows)]
     platform::require_service()?;
+    #[cfg(target_os = "linux")]
+    platform::require_access()?;
     Discovery::with_backends(backends()?).map_err(audio_error)
 }
 
@@ -386,6 +427,8 @@ struct Library {
     alive: Alive,
     #[cfg(windows)]
     service: platform::ServiceWatch,
+    #[cfg(target_os = "linux")]
+    guard: platform::Guard,
 }
 
 impl Source for Library {
@@ -393,8 +436,15 @@ impl Source for Library {
         #[cfg(windows)]
         if let Some(error) = self.service.lost() {
             return Read {
-                lost: None,
                 end: Some(error),
+                ..Read::default()
+            };
+        }
+        #[cfg(target_os = "linux")]
+        if let Err(error) = self.guard.check() {
+            return Read {
+                end: Some(error),
+                ..Read::default()
             };
         }
         let read = match self
@@ -404,8 +454,8 @@ impl Source for Library {
             Ok(read) => read,
             Err(error) => {
                 return Read {
-                    lost: None,
                     end: Some(broken(format_args!("{error:?}"))),
+                    ..Read::default()
                 };
             }
         };
@@ -426,7 +476,12 @@ impl Source for Library {
                 _ => None,
             }
         };
+        #[cfg(target_os = "linux")]
+        let missing = self.guard.missing(&read);
+        #[cfg(not(target_os = "linux"))]
+        let missing = None;
         Read {
+            missing,
             lost: control.and_then(lost_frames),
             end,
         }
@@ -489,8 +544,33 @@ struct NativeSession {
     target: CaptureTarget,
     format: StreamFormat,
     receiver: Receiver<Message>,
+    /// The first message, when opening waited for it.
+    first: Option<Message>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+}
+
+#[cfg(target_os = "linux")]
+impl NativeSession {
+    /// Waits until audio really arrives, so that a session is armed when it
+    /// opens.
+    fn await_audio(&mut self) -> Result<()> {
+        match self.receiver.recv_timeout(FIRST_AUDIO_LIMIT) {
+            Ok(Message::Failed(error)) => Err(error.with_target(self.target.clone())),
+            Ok(message) => {
+                self.first = Some(message);
+                Ok(())
+            }
+            Err(_) => Err(HearError::new(
+                ErrorCode::NoFrames,
+                "The output delivers no audio, not even silence",
+            )
+            .with_hint(
+                "Check that the session manager of PipeWire, such as WirePlumber, is running.",
+            )
+            .with_target(self.target.clone())),
+        }
+    }
 }
 
 impl CaptureSession for NativeSession {
@@ -504,7 +584,11 @@ impl CaptureSession for NativeSession {
 
     fn next_event(&mut self, deadline: Instant) -> SessionEvent {
         let wait = deadline.saturating_duration_since(Instant::now());
-        match self.receiver.recv_timeout(wait) {
+        let message = match self.first.take() {
+            Some(message) => Ok(message),
+            None => self.receiver.recv_timeout(wait),
+        };
+        match message {
             Ok(Message::Block(block)) => SessionEvent::Block(block),
             Ok(Message::Loss { at_frame, frames }) => SessionEvent::Loss { at_frame, frames },
             Ok(Message::Failed(error)) => SessionEvent::Failed(error),
@@ -621,6 +705,7 @@ mod tests {
                 sample_format: SampleFormat::F32,
             },
             receiver,
+            first: None,
             stop: Arc::default(),
             thread: None,
         };

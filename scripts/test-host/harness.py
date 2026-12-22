@@ -41,7 +41,11 @@ def check(name, passed, **facts):
 def run(*args, env=ENV):
     """Runs hear with --json. Returns its exit status and its one object."""
     child = subprocess.run([HEAR, *args, "--json"], env=env, capture_output=True, text=True, timeout=60)
-    return child.returncode, parse(child.stdout or child.stderr)
+    try:
+        return child.returncode, parse(child.stdout or child.stderr)
+    except json.JSONDecodeError as error:
+        shown = f"hear {args} exited with {child.returncode}, stdout {child.stdout!r}, stderr {child.stderr!r}"
+        raise AssertionError(shown) from error
 
 
 def start(*args):
