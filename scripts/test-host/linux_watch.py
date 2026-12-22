@@ -258,20 +258,31 @@ check(
     offset=offset,
 )
 
-# A process that was suspended for longer than audio may stay away cannot know
-# what it missed, so the watch must not go on as if nothing had happened.
+# After it was suspended, a watch either finds first that audio stayed away for too
+# long and ends, or that sound was missed. Then it goes on, reports all of the gap and
+# starts its history again.
 player = play(noise)
 child.send_signal(signal.SIGSTOP)
 time.sleep(7)
 child.send_signal(signal.SIGCONT)
 time.sleep(1.5)
 _, state = run("status")
+if state["watching"]:
+    run("stop")
 player.kill()
 player.wait()
 events, _ = rest(child)
+missed = sum(event["frames"] for event in events if event["event"] == "loss") / RATE
 check(
     "a watch that was suspended for 7 s",
-    state["watching"] is False and events[-1]["code"] == "broken_source" and released(),
+    released()
+    and (
+        6.8 < missed < 7.5 and state["availableSeconds"] < 3
+        if state["watching"]
+        else events[-1]["code"] == "broken_source"
+    ),
+    missedSeconds=missed,
+    state=state,
     end=events[-1],
 )
 
