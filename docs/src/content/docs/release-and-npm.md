@@ -1,8 +1,8 @@
 ---
 title: Releases
 description: How a release of hear is built, checked and published.
-order: 6
-category: Distribution
+order: 7
+category: For maintainers
 summary: The parts of a release, its one configuration file and the check of the result.
 ---
 
@@ -14,7 +14,7 @@ For maintainers. To install hear, see [Install](/docs/install).
 
 - one archive for each of five systems, with the program, the license, the notices of the code it links, the README and `SKILL.md`
 - a SHA-256 file beside each archive, and a GitHub attestation of where it was built
-- the npm package `@amxv/hear`, which downloads the matching archive when it is installed
+- the npm package `@amxv/hear`, which downloads the matching archive when it is installed, or at the first start if [npm blocks its script](/docs/install#if-npm-warns-about-an-install-script)
 
 `.github/workflows/release.yml` is generated. Change `dist-workspace.toml`, run `dist generate` and commit both. The configuration is one path: npm and archives. There is no install script of our own, no updater and no publication to crates.io.
 

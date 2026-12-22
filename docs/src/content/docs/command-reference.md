@@ -1,10 +1,41 @@
 ---
 title: Command reference
-description: Commands, options, machine output and exit statuses.
+description: Commands, options, machine output, error codes and exit statuses.
 order: 4
 category: Reference
-summary: Every command hear has today and what it prints.
+summary: Every command, its options, what it prints and every error code.
 ---
+
+| Command | What it does |
+|---|---|
+| [`hear record`](#hear-record) | Records what plays, for a fixed time or until silence. `hear` and `hear 5` are short forms. |
+| [`hear wait`](#hear-wait) | Returns when a sound begins. |
+| [`hear assert`](#hear-assert) | Tests for sound or clipping, live or in a file. |
+| [`hear monitor`](#hear-monitor) | Prints levels while sound plays. |
+| [`hear stream`](#hear-stream) | Writes raw samples to a pipe. |
+| [`hear watch`](#hear-watch), [`last`](#hear-last), [`status`, `stop`](#hear-status-and-hear-stop) | Keep the last minute in memory and save parts of it. |
+| [`hear devices`, `hear apps`](#hear-devices-and-hear-apps) | List what can be recorded. |
+| [`hear now`](#hear-now) | Shows the track and position of media players. |
+| [`hear info`](#hear-info), [`cut`](#hear-cut), [`convert`](#hear-convert) | Work with files. |
+
+`hear COMMAND --help` prints the options of one command.
+
+## Choosing what to listen to
+
+`record`, `wait`, `assert`, `monitor`, `stream` and `watch` listen to the default output unless you choose something else. Only one of these can be given:
+
+| Option | What hear listens to |
+|---|---|
+| `--device ID` | One output, with an ID from `hear devices` |
+| `--app NAME` | The application with this name, and its child processes |
+| `--pid PID` | This process and its children |
+
+- **Outputs.** hear stays on the output it started with, also if the default changes meanwhile. If that output goes away, the command ends with `target_lost`.
+- **Names.** The name must match exactly one running application, in any letter case. If two match, the error lists their process IDs.
+- **Quiet applications.** An application can be chosen before it plays. The time until it does is silence. On Linux, one that opened its audio paused and never played, such as `mpv --pause`, cannot be recorded until it plays.
+- **Programs inside others.** A program that another one started, such as a game behind its launcher, can be chosen by its own name even if `hear apps` lists only the launcher. Then only that program and its children are recorded.
+- **An application that exits** ends the command with `target_lost`.
+- **On a Mac** an application is recorded on the default output only. If it plays on another one, the command fails with `unsupported`.
 
 ## hear record
 
@@ -20,9 +51,7 @@ hear record [OPTIONS] --until-silence SECONDS [OUTPUT]
 | `DURATION` | Seconds or `[HH:]MM:SS`, from 0.01 to 1200. The default is 10. |
 | `OUTPUT` | A file to create. Its extension chooses the [format](#formats). An existing file is never replaced. |
 | `--stereo` | Keep two channels instead of mixing down to mono. |
-| `--device ID` | Record this output instead of the default. |
-| `--app NAME` | Record only the application with this name. |
-| `--pid PID` | Record only this process and its children. |
+| `--device`, `--app`, `--pid` | Choose [what to record](#choosing-what-to-listen-to). |
 | `--json` | Print one JSON object when done. |
 | `--events` | Print a `ready` event first and `complete` or `error` last. |
 | `--until-silence SECONDS` | Start with a sound and stop after this much silence. |
@@ -31,7 +60,7 @@ hear record [OPTIONS] --until-silence SECONDS [OUTPUT]
 
 Without `OUTPUT`, the recording goes to the temporary directory as `hear-*.wav`, and one longer than 9 minutes (4.5 minutes in stereo) is split into consecutive files with no missing audio. hear never deletes a recording.
 
-An application can be chosen before it plays. The time until it does is silence in the file, and the recording ends on schedule. The name must match exactly one running application, in any letter case. If two match, the error lists their process IDs. A program that another one started, such as a game behind its launcher, can be chosen by its own name even if `hear apps` lists only the launcher. Then only that program and its children are recorded. When the application exits, the recording ends with `target_lost` and nothing is saved. On Linux, an application that opened its audio paused and never played, such as `mpv --pause`, cannot be recorded until it plays.
+Recordings are 48 kHz WAV files with 16-bit samples unless `OUTPUT` says otherwise. A recording finishes completely or saves nothing. One that contains only silence, loses audio or is stopped with Ctrl-C saves nothing.
 
 With `--until-silence`, the file starts 250 ms before the sound, or at the beginning if there is less than that, and ends with the silence you asked for. The timeout covers all of it: if the silence is not complete by then, nothing is saved, and the error says whether and when sound began. Pauses shorter than the silence stay in the recording.
 
@@ -62,6 +91,10 @@ A verdict always rests on audio that was measured. If the source is lost, audio 
 
 ```text
 hear monitor [--threshold-db DBFS] [--device ID | --app NAME | --pid PID] [--json]
+```
+
+```bash
+hear monitor
 ```
 
 Prints the peak and RMS level of every channel until you press Ctrl-C or the program that reads the output closes it. Levels come at most four times per second. While nothing changes they are repeated only every 5 seconds.
@@ -100,7 +133,7 @@ Listens and keeps the last 60 seconds in memory, or as much as `--buffer` says, 
 - With `--events` it ends, with status 0, as soon as the program that reads its output closes the pipe or exits. A crashed script or agent leaves no recorder behind. On Windows this takes up to a second, and event lines can start with spaces, which JSON allows.
 - Without `--events` nothing depends on a reader. Start it that way, in the background if you like, when the watch should outlive the program that starts it, then follow it with `hear status` and end it with `hear stop`. Closing the terminal it runs in ends it, also if it was started with `nohup`.
 
-Commands reach the watch through a folder that belongs to you alone: `$XDG_RUNTIME_DIR/hear` or `/run/user/UID/hear` on Linux, `~/Library/Application Support/hear` on a Mac and `%LOCALAPPDATA%\hear` on Windows. The empty file `watch.lock` stays there between watches.
+Commands reach the watch through a [folder](/docs/install#update-and-remove) that belongs to you alone.
 
 The history takes 11 MiB of memory per minute. Of a source with more than two channels, it keeps the first two.
 
@@ -189,6 +222,7 @@ hear cut FILE START END OUTPUT START END OUTPUT ... [--json]
 Saves one part of a file, or up to eight in one command. Times are seconds or `[HH:]MM:SS` with decimals, and a part includes its start but not its end. Without `OUTPUT`, a single part becomes a private WAV file in the temporary directory.
 
 - A part that reaches past the end of the file is shorter, and the reported length says so. A part that starts after the end is an error.
+- One command for several parts is faster than one for each, because it starts FFmpeg once. Three cuts from a recording took 93 ms this way and 217 ms with three commands on one Linux machine.
 - Nothing is saved until every part is complete. If another program creates one of the outputs in the last moment, its file stays and the error lists what was saved before.
 - Cuts from compressed files start on the exact sample, except WebM, which can be up to 8 ms early.
 - If FFmpeg reports damage in the file, the result has its complaint as `warning`, and `hear convert` does the same. FFmpeg does not notice every damage, for example in some FLAC files.
@@ -217,7 +251,34 @@ Recording to WAV needs no other program. Everything else needs FFmpeg, which com
 
 ## Machine output
 
-Successful commands print to stdout. Errors go to stderr, except with `--events` and `monitor --json`, where the last line on stdout is the error. Times in events are seconds since `ready`. Saved files are always in the `clips` list, in order. The [JSON Schema](https://github.com/amxv/hear/blob/main/schemas/hear-v1.schema.json) describes every field and error code.
+Successful commands print to stdout. Errors go to stderr, except with `--events` and `monitor --json`, where the last line on stdout is the error. Times in events are seconds since `ready`. Saved files are always in the `clips` list, in order. [Scripts and agents](/docs/scripts-and-agents) shows results and events. The [JSON Schema](https://github.com/amxv/hear/blob/main/schemas/hear-v1.schema.json) describes every field and error code.
+
+## Error codes
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `access_denied` | The system does not let hear record, or ask a player. | On a Mac, [allow it](/docs/install#permission-on-a-mac). A program should ask its user and not try again before that. |
+| `target_not_found` | No such application, process or output. | Look at `hear apps` or `hear devices`. |
+| `ambiguous_target` | Several applications have the name. They are in `candidates`. | Use `--pid`. |
+| `target_lost` | The application exited or the output went away. | Start again when it is back. |
+| `silence` | The recording has only digital silence, or its channels cancel each other in mono. | Check that playback runs on this output. The hint says when `--stereo` helps. |
+| `timeout` | What hear waited for did not happen in time. If sound began, `soundAtSeconds` says when. | Allow more time with `--timeout`. |
+| `discontinuity` | Audio was lost, mostly because the computer was too busy. | Record again. |
+| `unsupported` | This system, or this application on it, cannot do what was asked. | Follow the hint. Often the whole output can be recorded instead. |
+| `missing_dependency` | [FFmpeg](/docs/install#ffmpeg) or one of its encoders is missing, or on Linux the PipeWire library. | Install it, or record to WAV if it was FFmpeg. |
+| `no_frames` | The source opened but delivered no audio at all. | Check the output. On Linux check that WirePlumber runs. |
+| `broken_source` | The audio service, a watch or a file failed. | Follow the hint. A damaged file can end here too. |
+| `output_exists` | The file you named exists already. | Choose a new name. |
+| `incomplete_publication` | Some files of a command were saved and others not. | `committed` lists the finished ones. |
+| `io_error` | A file or pipe could not be read or written. | Check the path and the disk space. |
+| `not_watching` | No watch is running. | What already played cannot be saved. |
+| `already_watching` | You already run a watch. | Use it, or end it with `hear stop`. |
+| `insufficient_history` | The watch does not hold that much. | Ask for `availableSeconds` at most. |
+| `invalid_input` | An argument is wrong or a file cannot be used. Status 2. | Follow the hint. |
+| `interrupted` | The command was stopped. Status 130. | |
+| `internal` | A fault in hear. | Please [report it](https://github.com/amxv/hear/issues). |
+
+A false assertion is a result and not an error, so `negative_verdict`, which the schema also names, is never printed.
 
 ## Exit statuses
 

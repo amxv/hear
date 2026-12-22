@@ -1,8 +1,8 @@
 ---
 title: Docs site maintenance
 description: How this site is checked and deployed.
-order: 7
-category: Distribution
+order: 8
+category: For maintainers
 summary: The docs workspace, its checks and why only docs changes deploy it.
 ---
 

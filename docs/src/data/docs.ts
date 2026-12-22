@@ -27,7 +27,7 @@ export const siteConfig = {
   ]
 } as const;
 
-export const docCategories = ["Start", "Reference", "Distribution"] as const;
+export const docCategories = ["Start", "Reference", "For maintainers"] as const;
 
 export const primaryNav = [
   { href: "/docs", label: "Docs" },
