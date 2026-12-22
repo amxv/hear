@@ -81,6 +81,21 @@ check(
     error=error,
 )
 stop(*players)
+# A launcher in the folder of the program that it starts, as in a development build.
+launcher = OUT / "launcher-app"
+shutil.copy(PLAYER, launcher)
+parent = subprocess.Popen([launcher, "run", PLAYER, "play", "tone=1000,30"], stdout=subprocess.PIPE, text=True)
+parent.stdout.readline()
+own = int(subprocess.check_output(["pgrep", "-P", str(parent.pid)]))
+listed = [app["pid"] for app in run("apps")[1]["apps"]]
+status, report = run("record", "1", str(OUT / "launched.wav"), "--app", "wanted-app")
+check(
+    "a program that its launcher started has its own name",
+    status == 0 and report["target"]["pid"] == own and parent.pid in listed and own not in listed,
+    result=report,
+)
+subprocess.run(["kill", str(own)])
+parent.wait()
 status, error = run("1", "--app", "wanted-app")
 check("no such application", status == 1 and error["code"] == "target_not_found", error=error)
 

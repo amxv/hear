@@ -35,6 +35,7 @@ check-targets:
 linux-smoke: build-release
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_smoke.py "$PWD/target/release/hear"
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_targets.py "$PWD/target/release/hear"
+    scripts/test-host/linux-session.sh python3 scripts/test-host/linux_holds.py "$PWD/target/release/hear"
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_live.py "$PWD/target/release/hear"
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_watch.py "$PWD/target/release/hear"
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_isolation.py "$PWD/target/release/hear"

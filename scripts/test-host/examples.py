@@ -7,12 +7,14 @@ Takes the shell examples of the README, the docs pages and the agent skill, and
 runs each `hear` command among them as it is written, in a directory that holds
 nothing but the files it reads. Applications with the names in the examples play
 tones meanwhile. A command that a new example adds is run without a change here.
-An example that lost audio because the machine stalled runs once more, and both
-outcomes are printed. Needs jq and FFmpeg. Prints one JSON line per example and exits
-1 if any fails.
+An example that lost audio runs once more if stalls.py measured that the machine
+stalled at that moment, and both outcomes are printed. Any other loss fails. Without
+sudo nothing is measured. Needs jq and FFmpeg. Prints one JSON line per example and
+exits 1 if any fails.
 """
 
 import array
+import json
 import math
 import os
 import pathlib
@@ -82,6 +84,39 @@ def examples():
                 yield page.relative_to(ROOT), line if "\n" in line else line.split(" #")[0].strip()
 
 
+class Stalls(threading.Thread):
+    """When the machine held up a processor, by stalls.py."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.found = []
+        self.child = subprocess.Popen(
+            ["sudo", "-n", "chrt", "--fifo", "99", "python3", pathlib.Path(__file__).with_name("stalls.py")],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        )
+        self.measures = bool(self.child.stdout.readline())
+        self.start()
+
+    def run(self):
+        for line in self.child.stdout:
+            self.found.append(json.loads(line))
+
+    def behind(self, facts):
+        """The stalls that explain the loss which ended a command, if that is what failed."""
+        lost = re.search(r"lost (?:(\d+) frames)?", facts["stdout"] + facts["stderr"])
+        if not lost:
+            return []
+        time.sleep(0.1)
+        # hear ends with the first loss. Starting and ending take a moment besides.
+        begin = facts["ended"] - int(lost[1] or 0) / RATE - 0.5
+        return [stall for stall in self.found if begin < stall["end"] < facts["ended"] + stall["held"]]
+
+    def stop(self):
+        self.child.stdin.close()
+        self.child.wait()
+
+
 def prepare(folder, command):
     """Makes the files a command reads and leaves out those it creates."""
     words = [word for word in command.split() if re.fullmatch(r"[\w-]+\.\w+", word)]
@@ -120,7 +155,7 @@ def attempt(command, folder):
     if passed and ("--json" in command or "--events" in command) and "$(" not in command:
         events = [parse(line) for line in out.splitlines()]
         passed = events and events[-1].get("event") in (None, "complete")
-    facts = {"status": child.returncode, "seconds": took}
+    facts = {"status": child.returncode, "seconds": took, "ended": round(time.monotonic(), 3)}
     if not passed:
         facts |= {"stdout": out.decode(errors="replace")[-600:], "stderr": err.decode()[-600:]}
     return passed, facts
@@ -140,6 +175,7 @@ for name, text in TOOLS.items():
     (tools / name).chmod(0o755)
 env = {**ENV, "PATH": f"{tools}:{os.environ['PATH']}", "CHIME": str(OUT / "chime.wav")}
 
+stalls = Stalls()
 players = Players()
 players.start()
 for _ in range(100):
@@ -163,11 +199,11 @@ for page, written in examples():
             time.sleep(0.5)
     players.pauses = "--until-silence" in command
     passed, facts = attempt(command, OUT / f"example-{len(seen)}")
-    if not passed and re.search("discontinuity|The source lost", facts["stdout"] + facts["stderr"]):
-        # The machine stalled. hear said so as it should, which is no fault of the example.
-        lost = facts
+    if not passed and (held := stalls.behind(facts)):
+        # hear said so as it should, which is no fault of the example.
+        first = facts | {"stalls": held}
         passed, facts = attempt(command, OUT / f"example-{len(seen)}-again")
-        facts["firstLostAudio"] = lost
+        facts["firstLostAudio"] = first
     check(f"{page}: {written.splitlines()[0]}", passed, **facts)
 
 for command in ("watch", "stop"):
@@ -178,6 +214,8 @@ heard.seek(0)
 losses = [event for event in map(parse, heard) if event["event"] == "loss"]
 check("the watch ends", status == 0, result=stopped, losses=losses)
 players.stop()
+stalls.stop()
+check("stalls of the machine", True, measured=stalls.measures, count=len(stalls.found))
 # Recordings without a name are the reader's to delete.
 for path in OUT.glob("hear-*.wav"):
     path.unlink()

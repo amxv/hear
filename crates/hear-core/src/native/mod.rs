@@ -10,15 +10,18 @@
 //! resolved once and opened by its identifier, or by its process ID and start
 //! time. Changing the default output afterwards does not move the recording.
 
+mod holds;
+mod idle;
 mod reader;
+mod receiver;
+mod timeline;
 
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
 mod platform;
-#[cfg(target_os = "linux")]
-mod timeline;
 
+use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
@@ -38,7 +41,11 @@ use crate::error::{ErrorCode, HearError, Result};
 use crate::session::{CaptureSession, SessionEvent};
 use crate::target::{CaptureTarget, TargetKind, TargetScope, TargetSelector};
 use crate::worker;
-use reader::{Alive, Message, QUEUED_BLOCKS, Queue, Read, Reader, Source, broken};
+use holds::Holds;
+use idle::Alive;
+use reader::{Gap, Message, QUEUED_BLOCKS, Queue, Read, Reader, Source, broken};
+use receiver::{Receiver as Receiving, Threads};
+use timeline::Timeline;
 
 /// Audio moved from the library in one read, in milliseconds.
 const BLOCK_MILLIS: u32 = 20;
@@ -140,8 +147,8 @@ fn open_now(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
         TargetSelector::Device(id) => output(&discovery, TargetKind::Device, id)?,
         TargetSelector::Application(name) => {
             let running = running(&discovery)?;
-            let known: Vec<Application> = running.iter().map(|(app, _)| app.clone()).collect();
-            let pid = catalog::find_application(&known, name)?.pid;
+            let listed: Vec<Application> = running.iter().map(|(app, _)| app.clone()).collect();
+            let pid = catalog::find_program(&listed, name, || programs(&discovery))?;
             process(&discovery, running, pid)?
         }
         TargetSelector::Pid(pid) => process(&discovery, running(&discovery)?, *pid)?,
@@ -158,10 +165,11 @@ fn open_now(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
     #[cfg(target_os = "linux")]
     let check = platform::idle_check(Arc::clone(&alive), target.pid);
     #[cfg(windows)]
-    let check: reader::Check = {
+    let check: idle::Check = {
         let alive = Arc::clone(&alive);
         Arc::new(move |_| alive())
     };
+    let threads = Threads::now();
     let manager = CaptureManager::open(request(native_target)?)
         .map_err(|error| open_error(&error, target.kind).with_target(target.clone()))?;
     let native = manager
@@ -194,7 +202,11 @@ fn open_now(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
         #[cfg(windows)]
         service,
         #[cfg(target_os = "linux")]
-        guard: platform::Guard::new(target.pid, format.sample_rate)?,
+        family: platform::Family::new(target.pid),
+        timeline: Timeline::new(format.sample_rate, platform::is_continuous(target.kind)),
+        holds: Holds::new(Receiving::since(&threads), format.sample_rate)?,
+        packet: frames,
+        rest: None,
     };
     #[cfg(target_os = "linux")]
     let start =
@@ -213,10 +225,7 @@ fn open_now(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
     let thread = std::thread::Builder::new()
         .name("hear-capture".to_owned())
         .spawn(move || {
-            #[cfg(target_os = "macos")]
-            platform::prioritize_reader(format.sample_rate);
-            #[cfg(windows)]
-            platform::prioritize_reader();
+            platform::prioritize(format.sample_rate);
             reader.run();
         })
         .map_err(|error| HearError::io("Cannot start the capture thread", &error))?;
@@ -295,19 +304,33 @@ fn applications_now() -> Result<Vec<Application>> {
 }
 
 /// Every running application, whether or not it uses audio yet, except hear.
+///
+/// The library counts a program that another one started from its folder, or from
+/// a folder above or below, as part of that one and lists only the first.
 fn running(discovery: &Discovery) -> Result<Vec<(Application, capture::CaptureTarget)>> {
     let targets = discovery.applications(false, true).map_err(audio_error)?;
-    Ok(targets
-        .into_iter()
-        .filter_map(|target| {
-            let pid = target.pid().filter(|&pid| pid != std::process::id())?;
-            #[cfg(target_os = "linux")]
-            if !platform::is_application(pid) {
-                return None;
-            }
-            Some((application(&target, pid), target))
-        })
+    Ok(described(targets).collect())
+}
+
+/// Every running process by itself, and whether it uses audio.
+fn programs(discovery: &Discovery) -> Result<Vec<(Application, bool)>> {
+    let targets = discovery.processes(false, true).map_err(audio_error)?;
+    Ok(described(targets)
+        .map(|(program, target)| (program, target.active_audio().is_some()))
         .collect())
+}
+
+fn described(
+    targets: Vec<capture::CaptureTarget>,
+) -> impl Iterator<Item = (Application, capture::CaptureTarget)> {
+    targets.into_iter().filter_map(|target| {
+        let pid = target.pid().filter(|&pid| pid != std::process::id())?;
+        #[cfg(target_os = "linux")]
+        if !platform::is_application(pid) {
+            return None;
+        }
+        Some((application(&target, pid), target))
+    })
 }
 
 fn application(target: &capture::CaptureTarget, pid: u32) -> Application {
@@ -449,11 +472,22 @@ struct Library {
     #[cfg(windows)]
     service: platform::ServiceWatch,
     #[cfg(target_os = "linux")]
-    guard: platform::Guard,
+    family: platform::Family,
+    timeline: Timeline,
+    holds: Holds,
+    /// How many frames to read at once: those of one packet, so that something
+    /// missing between two is found in its place.
+    packet: usize,
+    /// The second part of what was read last, after something missing within it.
+    rest: Option<(Vec<f32>, Read)>,
 }
 
 impl Source for Library {
     fn read(&mut self, samples: &mut Vec<f32>) -> Read {
+        if let Some((rest, read)) = self.rest.take() {
+            *samples = rest;
+            return read;
+        }
         #[cfg(windows)]
         if let Some(error) = self.service.lost() {
             return Read {
@@ -462,7 +496,7 @@ impl Source for Library {
             };
         }
         #[cfg(target_os = "linux")]
-        if let Err(error) = self.guard.check() {
+        if let Err(error) = self.family.check() {
             return Read {
                 end: Some(error),
                 ..Read::default()
@@ -470,7 +504,7 @@ impl Source for Library {
         }
         let read = match self
             .manager
-            .read_into(&mut self.bytes, self.frames, READ_TIMEOUT)
+            .read_into(&mut self.bytes, self.packet, READ_TIMEOUT)
         {
             Ok(read) => read,
             Err(error) => {
@@ -480,6 +514,7 @@ impl Source for Library {
                 };
             }
         };
+        let channels = usize::from(self.native.channels());
         let filled = read.frames * self.native.bytes_per_frame();
         decode(&self.bytes[..filled], self.format, samples);
         let control = read.control.as_ref();
@@ -497,15 +532,49 @@ impl Source for Library {
                 _ => None,
             }
         };
-        #[cfg(target_os = "linux")]
-        let missing = self.guard.missing(&read);
-        #[cfg(not(target_os = "linux"))]
-        let missing = None;
-        Read {
-            missing,
-            lost: control.and_then(lost_frames),
-            end,
+        if let Some(packet) = read.last_packet {
+            // Packets can be as short as a millisecond, too short to read each alone.
+            self.packet = packet.header.frames.clamp(self.frames / 4, self.frames);
         }
+        let held_up = self.holds.note();
+        let lost = control.and_then(lost_frames);
+        let found = self.timeline.missing(&read, &self.holds);
+        self.timeline.skip(lost.flatten().unwrap_or(0));
+        if read.frames > 0 {
+            self.holds.settle();
+        }
+        let mut last = Read {
+            missing: found.as_ref().map(|_| Gap::Silence(0)),
+            held_up,
+            lost,
+            end,
+        };
+        for missing in found.into_iter().flatten() {
+            let Range { start, end } = missing.between;
+            if end == 0 {
+                last.missing = Some(missing.gap);
+                continue;
+            }
+            // Of three packets the one in the middle could be on either side, so a
+            // loss takes it along.
+            let after = samples.split_off(end * channels);
+            let gap = match missing.gap {
+                Gap::Silence(frames) => Gap::Silence(frames),
+                Gap::Lost(frames) => {
+                    samples.truncate(start * channels);
+                    Gap::Lost(frames + (end - start) as u64)
+                }
+            };
+            let first = Read {
+                missing: last.missing,
+                held_up,
+                ..Read::default()
+            };
+            last.missing = Some(gap);
+            self.rest = Some((after, last));
+            return first;
+        }
+        last
     }
 }
 

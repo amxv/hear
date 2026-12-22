@@ -81,7 +81,19 @@ Measured once for each command on one Mac and one Linux machine, over 20 seconds
 
 They use 5 to 13 MB of memory. A watch adds 11 MB for each minute it keeps, and in a run of 30 minutes on each system that did not grow. They start no other program, and only `record` writes to disk. When none of them runs, nothing of hear is running.
 
-If the machine itself stalls for about a tenth of a second or longer, as an overloaded virtual machine does, sound can be lost. hear then reports the loss and never passes it off as silence.
+## When hear misses sound
+
+If the computer stalls, as an overloaded virtual machine does, or if you stop hear with Ctrl-Z and continue it, sound goes by that hear does not get. About 10 ms can be enough. hear compares the times that the audio system gives with the sound and finds what is missing. A recording then fails with `discontinuity`, and a watch forgets what came before. The error says where the loss is and how long. In our tests on a Mac and on Linux, hear reported every hold from 20 ms to one second.
+
+An application may simply pause, so a gap in its sound alone proves no loss. hear takes it for a pause unless it finds that it was held up itself. In these cases it cannot tell, and silence can stand where something was played:
+
+- **PipeWire itself stalls, on Linux.** Mostly your speakers then miss the same sound. In 2 of 12 such stalls that we caused, hear also missed one block that the output had, about 11 ms of one application.
+- **The kernel does not say how long a thread waited, on Linux.** Common distributions do. Without `/proc/self/schedstat` hear notices only that it was held up as a whole.
+- **A stall holds up only the part of hear that macOS calls for each block.** hear watches a thread of the same priority instead. We have not seen this happen.
+- **A quiet application makes a sound that begins and ends within a stall of less than 0.1 seconds.** After a longer stall hear reports the time as lost, even if nothing was played.
+- **Windows.** hear relies on Windows to mark a loss, and adds what the times say when it was held up. Nobody has tested this with sound.
+
+A recording of something that is already playing can begin with a few milliseconds of silence: one block on Linux, 11 ms in our tests and more with larger blocks, and up to 6 ms on a Mac.
 
 ## Limits on every system
 

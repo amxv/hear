@@ -10,13 +10,13 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use capture::{BackendId, CapabilityError, CaptureTarget, ReadResult};
+use capture::{BackendId, CapabilityError, CaptureTarget};
 
-use super::reader::{Alive, Check, Gap};
-use super::timeline::Timeline;
+use super::idle::{Alive, Check};
 use super::{LIST_LIMIT, within};
 use crate::cancel::CancelToken;
 use crate::error::{ErrorCode, HearError, Result};
+use crate::target::TargetKind;
 
 pub(super) const BACKEND: BackendId = BackendId::PipeWire;
 
@@ -216,7 +216,7 @@ fn parse_process(stat: &str) -> Option<Process> {
 ///
 /// The library never forgets which process IDs belonged to it. When the system
 /// gives such an ID to a stranger, the library would record the stranger.
-struct Family {
+pub(super) struct Family {
     root: Option<u32>,
     members: BTreeMap<u32, Process>,
     /// IDs of members that now belong to a stranger.
@@ -225,7 +225,7 @@ struct Family {
 }
 
 impl Family {
-    fn new(root: Option<u32>) -> Self {
+    pub(super) fn new(root: Option<u32>) -> Self {
         Family {
             root,
             members: BTreeMap::new(),
@@ -236,7 +236,7 @@ impl Family {
 
     /// Fails once a stranger with the ID of a member plays. Cheap unless it is
     /// time to look again.
-    fn check(&mut self) -> Result<()> {
+    pub(super) fn check(&mut self) -> Result<()> {
         let Some(root) = self.root else {
             return Ok(());
         };
@@ -278,30 +278,14 @@ impl Family {
     }
 }
 
-/// Watches a capture for what the library does not notice.
-pub(super) struct Guard {
-    family: Family,
-    timeline: Timeline,
+/// Whether a source runs all the time, also when nobody plays. PipeWire runs an
+/// output like that while hear is linked to it.
+pub(super) fn is_continuous(kind: TargetKind) -> bool {
+    kind != TargetKind::Application
 }
 
-impl Guard {
-    pub(super) fn new(process: Option<u32>, rate: u32) -> Result<Self> {
-        Ok(Guard {
-            family: Family::new(process),
-            timeline: Timeline::new(rate, process.is_none())?,
-        })
-    }
-
-    /// Fails when the recording would contain something else than its target.
-    pub(super) fn check(&mut self) -> Result<()> {
-        self.family.check()
-    }
-
-    /// What is missing before the samples of `read`.
-    pub(super) fn missing(&mut self, read: &ReadResult) -> Option<Gap> {
-        self.timeline.missing(read)
-    }
-}
+/// Ordinary priority is enough for hear's own threads here.
+pub(super) fn prioritize(_sample_rate: u32) {}
 
 /// Whether a process can be an application. Kernel threads play nothing, but an
 /// application in a sandbox can claim the process ID of one.

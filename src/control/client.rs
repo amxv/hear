@@ -81,7 +81,7 @@ fn ask(request: Request, cancel: &CancelToken) -> Result<Option<(Link, Reply)>> 
 
 fn not_watching() -> HearError {
     HearError::new(ErrorCode::NotWatching, "No watch is running")
-        .with_hint("Start one with `hear watch` and keep it open. It remembers sound from then on.")
+        .with_hint("Sound that already played cannot be saved now. `hear watch` remembers it from its start until `hear stop`, and listens all that time, so start it only if the user wants that.")
 }
 
 fn unanswered(silence: Silence) -> HearError {

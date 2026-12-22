@@ -115,7 +115,7 @@ pub fn find_application<'a>(
             ErrorCode::TargetNotFound,
             format!("No running application is named {name:?}"),
         )
-        .with_hint("Start the application, or run `hear apps` to list those using audio.")),
+        .with_hint("Start the application, or run `hear apps` to list those using audio. One that runs under another name can be chosen with --pid.")),
         _ => {
             let pids: Vec<String> = found.iter().map(|app| app.pid.to_string()).collect();
             Err(HearError::new(
@@ -130,6 +130,33 @@ pub fn find_application<'a>(
             .with_candidates(found.into_iter().cloned().collect()))
         }
     }
+}
+
+/// The process ID of the only application with this name or, if none has it, of
+/// the only program that runs as part of another application, such as a game that
+/// its launcher started. One that uses audio goes before others of its name.
+pub(crate) fn find_program(
+    applications: &[Application],
+    name: &str,
+    programs: impl FnOnce() -> Result<Vec<(Application, bool)>>,
+) -> Result<u32> {
+    let missing = |result: &Result<&Application>| matches!(result, Err(error) if error.code == ErrorCode::TargetNotFound);
+    let found = find_application(applications, name);
+    if !missing(&found) {
+        return Ok(found?.pid);
+    }
+    let programs = programs()?;
+    let audible: Vec<Application> = programs
+        .iter()
+        .filter(|(_, uses_audio)| *uses_audio)
+        .map(|(program, _)| program.clone())
+        .collect();
+    let found = find_application(&audible, name);
+    if !missing(&found) {
+        return Ok(found?.pid);
+    }
+    let all: Vec<Application> = programs.into_iter().map(|(program, _)| program).collect();
+    Ok(find_application(&all, name)?.pid)
 }
 
 /// The error for a process ID that no running process has.
@@ -168,5 +195,28 @@ mod tests {
         let error = find_application(&twins, "game").unwrap_err();
         assert_eq!(error.code, ErrorCode::AmbiguousTarget);
         assert_eq!(error.candidates.len(), 2);
+    }
+
+    #[test]
+    fn a_program_inside_another_application_has_its_own_name() {
+        let listed = [app("Launcher", 1, "launcher")];
+        let find = |name: &str, programs: &[(u32, bool)]| {
+            let games = programs
+                .iter()
+                .map(|&(pid, audio)| (app("Game", pid, "game"), audio));
+            find_program(&listed, name, || Ok(games.collect()))
+        };
+        assert_eq!(find("game", &[(2, false)]).unwrap(), 2);
+        // The process of a game that uses audio, not the others.
+        assert_eq!(find("game", &[(2, false), (3, true)]).unwrap(), 3);
+        for twins in [[(2, true), (3, true)], [(2, false), (3, false)]] {
+            let error = find("game", &twins).unwrap_err();
+            assert_eq!(error.code, ErrorCode::AmbiguousTarget);
+        }
+        let error = find("other", &[(2, true)]).unwrap_err();
+        assert_eq!(error.code, ErrorCode::TargetNotFound);
+        // A listed application goes first, and then no process is looked at.
+        let pid = find_program(&listed, "launcher", || panic!("asked")).unwrap();
+        assert_eq!(pid, 1);
     }
 }

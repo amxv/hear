@@ -120,7 +120,7 @@ player.kill()
 player.wait()
 check(
     "parts are exact across wraps",
-    len(set(offsets)) == 1 and isinstance(offsets[0], int) and max(positions) - min(positions) > 3 * 4 * RATE
+    len(set(map(str, offsets))) == 1 and isinstance(offsets[0], int) and max(positions) - min(positions) > 3 * 4 * RATE
     # The stalled client is given up after 5 s, and only then are others served.
     and 3 < max(waits) < 8
     and sorted(waits)[len(waits) // 2] < 0.5,

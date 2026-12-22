@@ -105,7 +105,8 @@ With `--json` an error is one object on stderr with `code`, `message` and `hint`
 |---|---|
 | `access_denied` | On a Mac the app you run in needs System Settings, Privacy & Security, Screen & System Audio Recording, **System Audio Recording Only**. Most terminals must be added there by hand. Ask the user, and do not retry until they did it. |
 | `silence` | Nothing played. Check that playback runs, and that it runs on this output. |
-| `target_not_found`, `ambiguous_target` | Look at `hear apps --json` and use `--pid`. |
+| `target_not_found`, `ambiguous_target` | Look at `hear apps --json` and use `--pid`. A program that a launcher in its folder started is listed under the launcher, but `--app` takes its own name too. |
+| `not_watching` | No watch runs, so what already played cannot be saved. Tell the user. Start `hear watch` only if they ask for it. |
 | `target_lost` | The application or output went away. |
 | `discontinuity` | The computer was too busy and audio was lost. Record again, and say so if it happens twice. |
 | `missing_dependency` | FFmpeg is missing. Recording to WAV works without it. Ask before you install anything. |

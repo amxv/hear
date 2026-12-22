@@ -61,8 +61,11 @@ hear 5 --pid 4217          # a process and its children
 
 `--app` and `--pid` record one application with its child processes and nothing
 else. The application may be quiet when you start: the time until it plays is
-silence in the file. If it exits, the recording ends with `target_lost`. Silence
-always means that nothing was played. When hear cannot be sure, it fails.
+silence in the file. If it exits, the recording ends with `target_lost`. If hear
+notices that it missed sound, because the computer was too busy or you stopped it
+with Ctrl-Z, it fails and does not show silence there. The
+[few cases it cannot notice](https://github.com/amxv/hear/blob/main/docs/src/content/docs/support.md#when-hear-misses-sound)
+are documented.
 
 On a Mac an application is recorded on the default output only. If it plays on
 another one, the recording ends with an error within a few seconds.

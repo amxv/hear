@@ -14,7 +14,8 @@ use capture::{
     PermissionKind, PermissionState,
 };
 
-use super::reader::{Alive, Check, LONGEST_INTERVAL, broken};
+use super::idle::{Alive, Check, LONGEST_INTERVAL};
+use super::reader::broken;
 use super::{OPEN_LIMIT, audio_error, backends, discovery, request};
 use crate::error::{ErrorCode, HearError, Result};
 use crate::live::STALL_DEADLINE;
@@ -202,11 +203,16 @@ fn elsewhere() -> HearError {
     .with_hint("macOS records an application on the default output only. Make its output the default and retry, or record that output with --device.")
 }
 
-/// Runs the reader thread like an audio thread. The library's queue holds 40 ms,
-/// and a normal thread on a busy Mac now and then waits longer than that.
+/// Whether a source runs all the time, also when nobody plays.
+pub(super) fn is_continuous(kind: TargetKind) -> bool {
+    kind != TargetKind::Application
+}
+
+/// Runs this thread like an audio thread. The library's queue holds 40 ms, and a
+/// normal thread on a busy Mac now and then waits longer than that.
 ///
 /// Without this priority hear still works and reports any loss.
-pub(super) fn prioritize_reader(sample_rate: u32) {
+pub(super) fn prioritize(sample_rate: u32) {
     let _ =
         audio_thread_priority::promote_current_thread_to_real_time(sample_rate / 100, sample_rate);
 }

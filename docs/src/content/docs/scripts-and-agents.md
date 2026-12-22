@@ -76,7 +76,7 @@ Status 0 means true and 3 means false, both with this result on stdout. Status 1
 ## Errors
 
 ```json
-{ "schemaVersion": 1, "code": "target_not_found", "message": "No running application is named \"Nope\"", "hint": "Start the application, or run `hear apps` to list those using audio." }
+{ "schemaVersion": 1, "code": "target_not_found", "message": "No running application is named \"Nope\"", "hint": "Start the application, or run `hear apps` to list those using audio. One that runs under another name can be chosen with --pid." }
 ```
 
 With `--json` the error is on stderr, and with `--events` it is the last line on stdout. Decide by `code`. `message` and `hint` are for people. A failed command has saved nothing, unless `committed` lists files that were already finished.

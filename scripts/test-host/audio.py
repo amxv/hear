@@ -2,6 +2,7 @@
 
 import array
 import math
+import random
 import wave
 
 RATE = 48000
@@ -29,6 +30,49 @@ def read(path):
         channels = source.getnchannels()
         samples = array.array("h", source.readframes(source.getnframes()))
     return [[value / 32768 for value in samples[index::channels]] for index in range(channels)]
+
+
+def samples(path):
+    """The PCM16 samples of a file, interleaved."""
+    with wave.open(str(path), "rb") as source:
+        return array.array("h", source.readframes(source.getnframes()))
+
+
+class Noise:
+    """Noise in which any 16 samples tell their position, so a gap shows."""
+
+    def __init__(self, path, seconds, loudest=8000, channels=2):
+        """Writes a WAV file, or bare samples if the path ends in .pcm."""
+        source = random.Random(7)
+        self.channels = channels
+        noise = array.array("h", (source.randint(-loudest, loudest) for _ in range(RATE * seconds * channels)))
+        starts = range(0, len(noise) - 16, channels)
+        self.where = {noise[at : at + 16].tobytes(): at // channels for at in starts}
+        if path.suffix == ".pcm":
+            path.write_bytes(noise.tobytes())
+            return
+        with wave.open(str(path), "wb") as out:
+            out.setnchannels(channels)
+            out.setsampwidth(2)
+            out.setframerate(RATE)
+            out.writeframes(noise.tobytes())
+
+    def missing(self, recorded):
+        """Frames of the noise that interleaved samples of it leave out between the
+        first and the last found, also where they hold silence of the same length.
+        None without any noise. A player may go through the noise again and again."""
+        window, frames, at = 16 // self.channels, len(self.where), 0
+        expected, missing = None, 0
+        while (at + window) * self.channels <= len(recorded):
+            found = self.where.get(recorded[at * self.channels : (at + window) * self.channels].tobytes())
+            if found is None:
+                at += 1
+                continue
+            gap = 0 if expected is None else (found - expected) % (frames + window)
+            # A window across the end of a silence or of the noise is not found.
+            missing += gap if gap > 2 * window else 0
+            expected, at = found + window, at + window
+        return None if expected is None else missing
 
 
 def level(samples, frequency):

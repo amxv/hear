@@ -31,7 +31,7 @@ hear record [OPTIONS] --until-silence SECONDS [OUTPUT]
 
 Without `OUTPUT`, the recording goes to the temporary directory as `hear-*.wav`, and one longer than 9 minutes (4.5 minutes in stereo) is split into consecutive files with no missing audio. hear never deletes a recording.
 
-An application can be chosen before it plays. The time until it does is silence in the file, and the recording ends on schedule. The name must match exactly one running application, in any letter case. If two match, the error lists their process IDs. When the application exits, the recording ends with `target_lost` and nothing is saved. On Linux, an application that opened its audio paused and never played, such as `mpv --pause`, cannot be recorded until it plays.
+An application can be chosen before it plays. The time until it does is silence in the file, and the recording ends on schedule. The name must match exactly one running application, in any letter case. If two match, the error lists their process IDs. A program that another one started, such as a game behind its launcher, can be chosen by its own name even if `hear apps` lists only the launcher. Then only that program and its children are recorded. When the application exits, the recording ends with `target_lost` and nothing is saved. On Linux, an application that opened its audio paused and never played, such as `mpv --pause`, cannot be recorded until it plays.
 
 With `--until-silence`, the file starts 250 ms before the sound, or at the beginning if there is less than that, and ends with the silence you asked for. The timeout covers all of it: if the silence is not complete by then, nothing is saved, and the error says whether and when sound began. Pauses shorter than the silence stay in the recording.
 
@@ -56,7 +56,7 @@ Tests one statement and prints the verdict with the measured levels. The exit st
 
 Without `FILE`, hear listens to live sound until the answer is certain, for at most 5 seconds or the time of `--within`. With `FILE`, it tests the whole file, which needs FFmpeg.
 
-A verdict always rests on audio that was measured. If the source is lost, audio is missing or FFmpeg reports damage in the file, the command fails with status 1 instead.
+A verdict always rests on audio that was measured. If the source is lost, audio is missing or FFmpeg reports damage in the file, the command fails with status 1 instead. FFmpeg does not notice every damage. With version 6.1 some damaged FLAC files still get a verdict, which then rests on the part that could be decoded.
 
 ## hear monitor
 
@@ -121,7 +121,7 @@ hear status [--json]
 hear stop [--json]
 ```
 
-`hear status` shows whether a watch is running, what it listens to and how much can be saved. No watch is an answer, not an error. `hear stop` ends the watch and returns once nothing is captured any more. Without a watch it fails with `not_watching`.
+`hear status` shows whether a watch is running, what it listens to and how much can be saved. No watch is an answer, not an error. `hear stop` ends the watch and returns once nothing is captured any more. Without a watch it fails with `not_watching`, as `hear last` does. What played before a watch began cannot be saved.
 
 ## Sound, quiet and clipping
 
@@ -143,6 +143,8 @@ hear apps [--json]
 ```
 
 These list the outputs with the IDs `--device` takes, and the applications that use audio with their process IDs. Neither records anything. `--app` and `--pid` also accept a running application that has not used audio yet and is not in the list.
+
+A program that was started by another one in the same folder, or in a folder above or below, is listed as part of that one. `--app` takes the names in this list first. If none matches, it looks for a single program of that name inside the listed applications, and one that uses audio goes before others.
 
 ## hear now
 

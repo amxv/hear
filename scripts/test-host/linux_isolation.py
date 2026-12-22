@@ -14,13 +14,11 @@ import json
 import math
 import os
 import pathlib
-import random
 import signal
 import subprocess
 import sys
 import threading
 import time
-import wave
 
 import audio
 from harness import ENV, HEAR, OUT, check, done, finish, parse, run, start
@@ -225,27 +223,8 @@ for kind, selector in (("device", ["--device", "hear_test"]), ("app", ["--pid", 
         (OUT / "held.wav").unlink(missing_ok=True)
 check("sound missed by a held process is reported", all(code == "discontinuity" for _, _, code, _ in missed), runs=missed)
 
-# The same for every live command, with noise in which any 8 frames tell their
-# position, so that a hidden gap would show.
-source = random.Random(7)
-noise = array.array("h", (source.randint(-8000, 8000) for _ in range(audio.RATE * 60 * 2)))
-where = {noise[n * 2 : n * 2 + 16].tobytes(): n for n in range(audio.RATE * 60 - 8)}
-with wave.open(str(OUT / "noise.wav"), "wb") as out:
-    out.setnchannels(2)
-    out.setsampwidth(2)
-    out.setframerate(audio.RATE)
-    out.writeframes(noise.tobytes())
-
-
-def jumps(samples):
-    """How often stereo samples of the noise leave their order."""
-    offsets, at = [], 0
-    while at < len(samples) // 2 - 8:
-        found = where.get(samples[at * 2 : at * 2 + 16].tobytes())
-        if found is not None and (not offsets or offsets[-1] != found - at):
-            offsets.append(found - at)
-        at += 1 if found is None else 16
-    return len(offsets) - 1
+# The same for every live command.
+noise = audio.Noise(OUT / "noise.wav", 60)
 
 
 def hold(child, seconds):
@@ -269,8 +248,7 @@ events = [parse(line) for line in child.communicate(timeout=10)[0].splitlines()]
 losses = [event for event in events if event["event"] == "loss"]
 data = []
 if status_late == 0:
-    with wave.open(str(OUT / "late.wav"), "rb") as file:
-        data = array.array("h", file.readframes(file.getnframes()))
+    data = audio.samples(OUT / "late.wav")
 check(
     "a watch drops what came before missed sound",
     len(losses) == 1
@@ -280,11 +258,11 @@ check(
     and early["code"] == "insufficient_history"
     and status_late == 0
     and len(data) == 2 * 2 * audio.RATE
-    and jumps(data) == 0
+    and noise.missing(data) == 0
     and events[-1]["event"] == "complete",
     losses=losses,
     early=early,
-    late=late if status_late else jumps(data),
+    late=late if status_late else noise.missing(data),
 )
 
 child = subprocess.Popen(
@@ -303,9 +281,9 @@ steps = array.array("h", (round(value * 32768) for value in values))
 said = child.stderr.read().decode()
 check(
     "a stream ends at missed sound",
-    status == 1 and "lost" in said and len(steps) > 2 * audio.RATE and jumps(steps) == 0,
+    status == 1 and "lost" in said and len(steps) > 2 * audio.RATE and noise.missing(steps) == 0,
     seconds=len(steps) / 2 / audio.RATE,
-    jumps=jumps(steps),
+    missing=noise.missing(steps),
     stderr=said,
 )
 stop(noisy)

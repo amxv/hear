@@ -10,10 +10,10 @@ where things live, the contracts to preserve and how to verify a change.
   - `session.rs`, `target.rs`, `block.rs`: the capture contract every platform
     implements, including the rule for idle sources.
   - `catalog.rs`: outputs and applications, and how a name or ID finds one.
-  - `native/`: the only place that names the capture library. `mod.rs` and
-    `reader.rs` are shared, and `linux.rs`, `macos.rs` and `windows.rs` hold what
-    is particular to one system. `timeline.rs` finds sound that hear missed on
-    PipeWire.
+  - `native/`: the only place that names the capture library. `linux.rs`, `macos.rs`
+    and `windows.rs` hold what is particular to one system, and the rest is shared.
+    `reader.rs` passes audio on, `idle.rs` decides which silence is confirmed,
+    `timeline.rs` finds what is missing and `holds.rs` whether hear was held up.
   - `replay.rs`: the deterministic source for tests, behind the `replay` feature.
   - `live.rs`: what live operations share: their observer, deadlines and how a
     loss, failure or cancellation ends them.
@@ -50,7 +50,8 @@ where things live, the contracts to preserve and how to verify a change.
   system, and the `linux` files run in a private PipeWire session.
   `windows_targets.py` runs on any Windows machine and lists what it could not
   verify without an audio output. The `macos` files play quiet tones on a Mac that
-  someone uses. The `players` files test `hear now` with players of their own.
+  someone uses. The `holds` files hold hear up and compare what it reports with what
+  played. The `players` files test `hear now` with players of their own.
   `workflow.py` walks through all that an agent does, from `hear apps` to a clip.
   `watch_soak.py` compares a long watch with what played, frame by frame. Both run
   on Linux and on a Mac. `examples.py` runs every `hear` command in the README, the
@@ -78,8 +79,8 @@ where things live, the contracts to preserve and how to verify a change.
   played on `ready` is complete.
 - An idle target delivers silence, so positions follow the clock. That silence
   reaches only as far as the target was confirmed alive and quiet and the audio
-  service answered. Silence therefore always means "played nothing". A target that
-  is gone is `target_lost`, and one that cannot be confirmed runs into the time
+  service answered, and never over a time in which hear itself was held up. A target
+  that is gone is `target_lost`, and one that cannot be confirmed runs into the time
   limit. When sound returns after a longer doubt, the gap is reported as lost.
 - A source that starts, or plays again after idle time, may mark a break of unknown
   length first, as WASAPI does. That is no loss, but only at the very start or once
@@ -120,7 +121,9 @@ where things live, the contracts to preserve and how to verify a change.
   While a permission prompt waits on a Mac, no program that newly uses audio gets an
   answer. On Linux the library waits for ever for a PipeWire server that hangs.
 - Sound that hear missed because it was held up is a loss, at its place and with its
-  length. On PipeWire hear finds it itself, from the time in every packet.
+  length. hear finds it itself, from the time in every packet. If it was held for
+  0.1 s or longer while nothing arrived, that time is a loss too, because nobody can
+  say what a quiet target did meanwhile.
 - Silence can reach a command late: up to a second when the target has been quiet for
   long, on macOS up to about four seconds after a sound. Limits and results count
   frames, never the time of arrival. The one limit on the clock is the stall limit in
@@ -131,7 +134,9 @@ where things live, the contracts to preserve and how to verify a change.
   library also looks 20 times a second for an application that has not used audio
   yet, which costs about 3 % of a core and cannot be changed from outside.
 - An application is one process and its children, pinned by process ID and start
-  time. A name must match exactly one running application.
+  time. A name must match exactly one running application. If none has it, it may
+  be that of one program inside an application: the library lists a program that
+  another one from its folder started only as part of that one.
 - A recording is complete or it does not exist. Files are staged privately and
   published without replacing anything.
 - Capture never widens. An unsupported or lost target is an error, and no input
@@ -167,12 +172,18 @@ where things live, the contracts to preserve and how to verify a change.
     environment, which safe code cannot change in a running process. So on Linux
     `main` first replaces the process with itself, before any thread, signal handler
     or lock. `native/linux.rs` lists the properties and why each is there.
-  - On PipeWire it does not notice when hear is held up and misses sound. hear
-    compares the graph time of the packets with the frames received. An output
-    runs evenly, so whole missing blocks are lost. An application may pause, so
-    there a gap counts as lost only if hear's own threads were held up. The gap an
-    overloaded machine leaves in an application's sound can pass as silence when
-    it is shorter than about 15 ms.
+  - On PipeWire and Core Audio it does not notice when hear is held up and misses
+    sound. `timeline.rs` compares the time in the packets with the frames
+    received. An output runs evenly, so what is missing there is lost, on PipeWire
+    in whole blocks. An application may pause, so there `holds.rs` looks for the
+    reason. On Linux the kernel tells how long the thread that receives the audio
+    had to wait for a processor (`receiver.rs`): PipeWire wakes it once per block and
+    not at all during a pause. Everywhere a thread of hear that wakes up 100 times a
+    second notices when the whole process was held. Without such a reason the gap
+    is a pause. `support.md` states what that can miss.
+  - On Windows it reports a break when WASAPI flags one or an output's position
+    jumps, without a length. hear adds the length from the times in the packets, but
+    only if it was held up, because nobody has measured there how even they are.
   - It lists a PipeWire stream that was opened but never started as playing. hear
     cannot tell it from one that plays through ports it cannot link, so such an
     application is an error until it plays.
@@ -248,8 +259,8 @@ boatparty run mac           # a macOS binary, then `boatparty fetch` it
 The Windows job in `.github/workflows/ci.yml` is the only place where the Windows
 binary is linked and run. There is no Windows machine with an audio output yet.
 
-On a Mac, `scripts/test-host/macos_targets.py` and `macos_live.py` test the fetched
-binary. macOS holds the program that runs them responsible, so that program needs
+On a Mac, `scripts/test-host/macos_targets.py`, `macos_holds.py` and `macos_live.py`
+test the fetched binary. macOS holds the program that runs them responsible, so that program needs
 the system audio permission. Never leave a permission prompt open.
 `macos_players.py` needs a binary with the replay feature. With
 `HEAR_TEST_PROMPTS=1` it can raise a prompt, so agree on that first, and never give

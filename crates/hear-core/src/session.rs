@@ -14,10 +14,11 @@
 //! ends on schedule. A session delivers such silence only up to a moment at
 //! which it confirmed that the target still exists and is quiet, and that the
 //! audio service still answers. The same goes for digital silence from a system
-//! that also delivers it for a target that is gone. Silence therefore always means
-//! "played nothing". A target that is gone ends the session as `target_lost`, and
-//! one whose state is unknown delivers [`SessionEvent::Idle`] until the caller's
-//! own limit. If audio returns after a longer doubt, the time between is a loss.
+//! that also delivers it for a target that is gone. It never covers time in which
+//! hear itself was held up: that is a loss. A target that is gone ends the session
+//! as `target_lost`, and one whose state is unknown delivers [`SessionEvent::Idle`]
+//! until the caller's own limit. If audio returns after a longer doubt, the time
+//! between is a loss.
 
 use std::time::Instant;
 

@@ -13,8 +13,10 @@ use thread_priority::{ThreadPriority, set_current_thread_priority};
 use windows_service::service::{ServiceAccess, ServiceState};
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 
-use super::reader::{Alive, broken};
+use super::idle::Alive;
+use super::reader::broken;
 use crate::error::{ErrorCode, HearError, Result};
+use crate::target::TargetKind;
 
 pub(super) const BACKEND: BackendId = BackendId::Wasapi;
 
@@ -118,10 +120,16 @@ fn still_runs_as(process: u32) -> Result<()> {
     }
 }
 
-/// Runs the reader thread before ordinary ones. The library queues only 40 ms,
+/// Whether a source runs all the time. On Windows an output also delivers nothing
+/// while nobody plays.
+pub(super) fn is_continuous(_kind: TargetKind) -> bool {
+    false
+}
+
+/// Runs this thread before ordinary ones. The library queues only 40 ms,
 /// and at normal priority Windows let the thread wait longer than that now and
 /// then, even on a quiet machine. Without the right to do so, hear goes on.
-pub(super) fn prioritize_reader() {
+pub(super) fn prioritize(_sample_rate: u32) {
     let _ = set_current_thread_priority(ThreadPriority::Max);
 }
 
