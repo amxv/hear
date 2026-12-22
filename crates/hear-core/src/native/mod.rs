@@ -63,6 +63,10 @@ pub(crate) fn open(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>>
         TargetSelector::Pid(pid) => process(&discovery, running(&discovery)?, *pid)?,
     };
     let check = check(&native_target, &target);
+    #[cfg(windows)]
+    let service = platform::ServiceWatch::start()?;
+    #[cfg(windows)]
+    let check = service.extend(check);
     let request = CaptureRequest::single(native_target)
         .with_backends(backends()?)
         .with_on_format_change(OnFormatChange::Fail)
@@ -97,6 +101,8 @@ pub(crate) fn open(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>>
             native,
             format: format.sample_format,
             check: Arc::clone(&check),
+            #[cfg(windows)]
+            service,
         },
         format,
         queue: Queue::new(sender),
@@ -105,7 +111,11 @@ pub(crate) fn open(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>>
     };
     let thread = std::thread::Builder::new()
         .name("hear-capture".to_owned())
-        .spawn(move || reader.run())
+        .spawn(move || {
+            #[cfg(windows)]
+            platform::prioritize_reader();
+            reader.run()
+        })
         .map_err(|error| HearError::io("Cannot start the capture thread", &error))?;
     Ok(Box::new(NativeSession {
         target,
@@ -264,6 +274,8 @@ fn exited() -> HearError {
 }
 
 fn discovery() -> Result<Discovery> {
+    #[cfg(windows)]
+    platform::require_service()?;
     Discovery::with_backends(backends()?).map_err(audio_error)
 }
 
@@ -286,10 +298,19 @@ struct Library {
     frames: usize,
     bytes: Vec<u8>,
     check: Check,
+    #[cfg(windows)]
+    service: platform::ServiceWatch,
 }
 
 impl Source for Library {
     fn read(&mut self, samples: &mut Vec<f32>) -> Read {
+        #[cfg(windows)]
+        if let Some(error) = self.service.lost() {
+            return Read {
+                lost: None,
+                end: Some(error),
+            };
+        }
         let read = match self
             .manager
             .read_into(&mut self.bytes, self.frames, READ_TIMEOUT)

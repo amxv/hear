@@ -41,6 +41,8 @@ where things live, the contracts to preserve and how to verify a change.
   `tests/support` is shared by every integration test file.
 - `scripts/test-host/`: live capture tests. `harness.py` and `audio.py` serve every
   system, and the `linux` files run in a private PipeWire session.
+  `windows_targets.py` runs on any Windows machine and lists what it could not
+  verify without an audio output.
 - `scripts/bench/`: measurements to repeat on one machine.
 - `docs/`: a separate Astro/ZueDocs workspace with its own Bun lockfile.
 - `hear.ts`, `mac.ts`, `audio.ts`, `audio.test.ts`, `package.json`, `bun.lock`:
@@ -61,6 +63,9 @@ where things live, the contracts to preserve and how to verify a change.
   reaches only as far as the target and the audio service were confirmed alive.
   Silence therefore always means "played nothing". A target that is gone is
   `target_lost`, and one that cannot be confirmed runs into the time limit.
+- A source that starts, or plays again after idle time, may mark a break of unknown
+  length first, as WASAPI does. That is no loss, but only at the very start or once
+  a check confirmed the idle time. Any other break is a loss, also after a stall.
 - An assertion has a verdict only if every frame it covers was measured. Lost
   audio, a lost target and a damaged file are errors, never a verdict.
 - A command without an end writes through `Pump`, so a blocked reader cannot hold
@@ -118,6 +123,12 @@ where things live, the contracts to preserve and how to verify a change.
   no other program.
 - hear fills idle time itself. The capture library can do it (`silence_on_idle`),
   but it does not notice a dead audio service and drops time when it falls behind.
+- On Windows, `windows-service` watches that the audio service still runs as the
+  same process. WASAPI does not tell: once the service stopped or restarted, an
+  open stream delivers silence and processes are still listed.
+- On Windows, `thread-priority` raises the thread that empties the library's
+  queue of 40 ms. On a runner with two processors, 4 of 43 captures lost audio at
+  normal priority and none of 86 at a raised one.
 - FFmpeg runs without `-xerror`. With it, FFmpeg 6.1 stops at damaged input and
   still reports success, which leaves a short file. Without it the rest is
   decoded and hear passes the complaint on as `warning`.
@@ -143,6 +154,9 @@ boatparty run check         # also macOS and Windows lints and every test
 boatparty run linux-smoke   # real capture and selection in a private PipeWire session
 boatparty run mac           # a macOS binary, then `boatparty fetch` it
 ```
+
+The Windows job in `.github/workflows/ci.yml` is the only place where the Windows
+binary is linked and run. There is no Windows machine with an audio output yet.
 
 On Linux run the `just` recipes of the same names. No audio library is needed to
 build. The file tests need FFmpeg with its usual encoders.

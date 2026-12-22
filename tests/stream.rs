@@ -3,7 +3,9 @@
 
 mod support;
 
-use std::io::{PipeReader, Read, Write};
+use std::io::Read;
+#[cfg(unix)]
+use std::io::{PipeReader, Write};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 

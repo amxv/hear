@@ -47,8 +47,12 @@ fn wait(output: File) -> bool {
 /// belongs to that line and changes nothing.
 #[cfg(windows)]
 fn wait(mut output: File) -> bool {
-    use std::io::Write;
+    use std::io::{IsTerminal, Write};
 
+    // The spaces would be visible there.
+    if output.is_terminal() {
+        return false;
+    }
     loop {
         std::thread::sleep(std::time::Duration::from_secs(1));
         if output.write_all(b" ").is_err() {

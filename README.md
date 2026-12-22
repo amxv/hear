@@ -118,7 +118,7 @@ shapes are in [schemas/hear-v1.schema.json](schemas/hear-v1.schema.json).
 |---|---|---|
 | Linux with PipeWire | Tested on Ubuntu 24.04 with virtual outputs | Tested on Ubuntu 24.04 with virtual outputs |
 | macOS 14.2 or later | Compiles, capture untested | Compiles, capture untested |
-| Windows | Compiles, capture untested | Compiles, capture untested |
+| Windows 10 version 2004 or later | Capture untested | Needs Windows 11 or Server 2022. Starts and stops on Server 2025, sound and isolation untested |
 
 Linux needs PipeWire 0.3.65 or later, which current desktop distributions
 include. hear finds it when you record, and says so if it is missing. FFmpeg and

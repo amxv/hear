@@ -17,7 +17,7 @@ name = "hear_core"
 [features]
 default = ["native"]
 # Native OS capture. PipeWire is loaded at run time, never linked.
-native = ["dep:capture"]
+native = ["dep:capture", "dep:thread-priority", "dep:windows-service"]
 # Deterministic replay source selected by HEAR_TEST_SOURCE. Test builds only;
 # release and dist builds never enable it.
 replay = []
@@ -31,6 +31,12 @@ lofty = { version = "0.26.0", default-features = false }
 rubato = { version = "5.1.1", default-features = false, features = ["fft_resampler"] }
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Keeps the reader thread ahead of the capture library's short queue.
+thread-priority = { version = "3.1.1", optional = true }
+# Asks whether the audio service runs, which its own interfaces do not tell.
+windows-service = { version = "0.8.1", optional = true }
 
 [dev-dependencies]
 tempfile = "3.27.0"

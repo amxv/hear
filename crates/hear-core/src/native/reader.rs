@@ -77,7 +77,12 @@ impl<S: Source> Reader<S> {
             if frames > 0 {
                 self.queue.block(self.format, samples.clone());
             }
-            if let Some(frames) = read.lost {
+            // A source that starts, or plays again after idle time, may mark
+            // the break before its first audio. It played nothing in between.
+            let resuming = idle.confirmed || self.queue.position == 0;
+            if let Some(frames) = read.lost
+                && !(resuming && frames.is_none())
+            {
                 self.queue.loss(frames);
             }
             if let Some(error) = read.end {
@@ -96,6 +101,9 @@ struct Idle {
     check: Check,
     /// Set while the source counts as idle.
     idle: bool,
+    /// Set once a check found the target alive in this idle time. Before that,
+    /// hear itself may have been held up while the source played.
+    confirmed: bool,
     next_check: Instant,
     /// The check in progress and when it started.
     pending: Option<(Instant, Receiver<Result<()>>)>,
@@ -109,6 +117,7 @@ impl Idle {
             origin: now,
             check,
             idle: false,
+            confirmed: false,
             next_check: now,
             pending: None,
         }
@@ -124,6 +133,7 @@ impl Idle {
     /// before it is silence.
     fn resumed(&mut self, frames: u64, position: u64) -> u64 {
         self.pending = None;
+        self.confirmed = false;
         if !std::mem::take(&mut self.idle) {
             return 0;
         }
@@ -148,6 +158,7 @@ impl Idle {
             let confirmed = *started;
             self.pending = None;
             result?;
+            self.confirmed = true;
             let until = confirmed.checked_sub(IDLE_MARGIN).unwrap_or(confirmed);
             return Ok(self.behind(until, position));
         }
@@ -344,14 +355,19 @@ mod tests {
 
     /// Runs a player for `millis` and returns every message.
     fn play(plays: std::ops::Range<u64>, millis: u64, check: Check) -> Vec<Message> {
+        let player = Player {
+            opened: Instant::now(),
+            plays,
+            delivered: 0,
+        };
+        run(player, millis, check)
+    }
+
+    fn run(source: impl Source + 'static, millis: u64, check: Check) -> Vec<Message> {
         let (sender, receiver) = sync_channel(QUEUED_BLOCKS);
         let stop = Arc::new(AtomicBool::new(false));
         let reader = Reader {
-            source: Player {
-                opened: Instant::now(),
-                plays,
-                delivered: 0,
-            },
+            source,
             format: FORMAT,
             queue: Queue::new(sender),
             check,
@@ -385,6 +401,95 @@ mod tests {
         assert!((680..=760).contains(&onset), "onset at {onset}");
         assert_eq!(frames.iter().filter(|&&sample| sample != 0.0).count(), 300);
         assert!((1200..=1600).contains(&frames.len()), "{}", frames.len());
+    }
+
+    /// Marks a break of unknown length before the audio at each moment, as
+    /// WASAPI does when a stream starts or resumes.
+    struct Marked {
+        player: Player,
+        breaks: Vec<u64>,
+    }
+
+    impl Source for Marked {
+        fn read(&mut self, samples: &mut Vec<f32>) -> Read {
+            let now = self.player.opened.elapsed().as_millis() as u64;
+            if self.breaks.first().is_some_and(|&at| now >= at) {
+                self.breaks.remove(0);
+                return Read {
+                    lost: Some(None),
+                    end: None,
+                };
+            }
+            self.player.read(samples)
+        }
+    }
+
+    fn marked(breaks: &[u64], plays: std::ops::Range<u64>, millis: u64) -> Vec<Message> {
+        let player = Player {
+            opened: Instant::now(),
+            plays,
+            delivered: 0,
+        };
+        let breaks = breaks.to_vec();
+        run(Marked { player, breaks }, millis, Arc::new(|| Ok(())))
+    }
+
+    #[test]
+    fn a_break_at_the_start_or_after_idle_time_loses_nothing() {
+        let frames = timeline(marked(&[0], 0..300, 250));
+        assert!(frames.iter().all(|&sample| sample != 0.0));
+        // The first audio comes late, after confirmed silence.
+        let frames = timeline(marked(&[680], 700..1000, 1300));
+        let onset = frames.iter().position(|&sample| sample != 0.0).unwrap();
+        assert!((680..=760).contains(&onset), "onset at {onset}");
+    }
+
+    fn unknown_losses(messages: &[Message]) -> Vec<u64> {
+        messages
+            .iter()
+            .filter_map(|message| match message {
+                Message::Loss { at_frame, frames } => {
+                    assert_eq!(*frames, None);
+                    Some(*at_frame)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_break_between_audio_is_a_loss() {
+        let losses = unknown_losses(&marked(&[150], 0..400, 350));
+        assert_eq!(losses.len(), 1);
+        assert!((100..=160).contains(&losses[0]), "loss at {}", losses[0]);
+    }
+
+    /// Plays all the time, but the system holds hear up for 400 ms.
+    struct Stalled {
+        reads: u32,
+    }
+
+    impl Source for Stalled {
+        fn read(&mut self, samples: &mut Vec<f32>) -> Read {
+            self.reads += 1;
+            let lost = self.reads == 6;
+            if lost {
+                std::thread::sleep(Duration::from_millis(400));
+            } else {
+                std::thread::sleep(Duration::from_millis(20));
+                samples.resize(40, 0.5);
+            }
+            Read {
+                lost: lost.then_some(None),
+                end: None,
+            }
+        }
+    }
+
+    #[test]
+    fn a_break_after_a_stall_is_a_loss() {
+        let messages = run(Stalled { reads: 0 }, 700, Arc::new(|| Ok(())));
+        assert_eq!(unknown_losses(&messages), [100]);
     }
 
     #[test]

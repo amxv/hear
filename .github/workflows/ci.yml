@@ -68,3 +68,41 @@ jobs:
 
       - name: Check
         run: just check
+
+  # The Windows runner has an audio service but no output, so its live test covers
+  # only what works without one.
+  windows:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Rust 1.100.1
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+          components: clippy
+
+      - name: Install FFmpeg and jsonschema
+        run: |
+          choco install ffmpeg-full --no-progress --yes
+          python -m pip install --quiet jsonschema
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build the release
+        run: cargo build --release --locked
+
+      - name: Lint
+        run: cargo clippy --workspace --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: Live test
+        env:
+          HEAR_TEST_SERVICE: "1"
+        run: python scripts/test-host/windows_targets.py "$PWD/target/release/hear.exe"
