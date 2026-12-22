@@ -16,8 +16,16 @@ check-fast:
 
 # The library and binary alone are also linted without the test-only replay
 # source, the way releases build them, here and for macOS and Windows.
-check: check-fast check-targets
+check: check-fast check-targets check-licenses
     cargo test --workspace --locked
+
+# Write the notices of every linked crate. Run it after a change of Cargo.lock or
+# of the toolchain, and look at what changed.
+licenses:
+    python3 scripts/licenses.py
+
+check-licenses:
+    python3 scripts/licenses.py --check
 
 # The Windows tests are linted as well, because no test run here compiles them.
 # DOCS_RS skips the capture library's Objective-C, which needs Apple's SDK.

@@ -44,7 +44,7 @@ install -D "$name/hear" ~/.local/bin/hear
 
 On a Mac use `shasum --algorithm 256 --check`. Download with `curl` as shown, not with a browser: the programs carry no Apple developer signature, and macOS blocks such a program if it comes from a browser. The checksum shows that the download is complete. With the [GitHub CLI](https://cli.github.com), `gh attestation verify "$name.tar.xz" --repo amxv/hear` also shows that it was built from this repository.
 
-Each archive holds the program, the license, the README and the skill for agents. The program needs no other runtime.
+Each archive holds the program, the license, the notices of the code it links, the README and the skill for agents. The program needs no other runtime.
 
 ## What each system needs
 

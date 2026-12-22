@@ -4,9 +4,10 @@
 usage: python3 scripts/check_release.py DIRECTORY
 
 Looks at every hear archive and npm package in the directory: its checksum, that
-it holds exactly the program, the license, the README and the agent skill of this
-checkout, that the program is built for the system in its name, and that nothing
-private or meant for tests got in. The archive for this machine is unpacked
+it holds exactly the program, the license, the notices of linked code, the README and
+the agent skill of this checkout, that the notices cover every crate the program
+names, that the program is built for the system in its name, and that nothing private
+or meant for tests got in. The archive for this machine is unpacked
 elsewhere and its program run, without recording anything. Prints one JSON line
 per check and exits 1 if any fails. Needs only Python.
 """
@@ -26,7 +27,14 @@ import wave
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DOCUMENTS = {"LICENSE": ROOT / "LICENSE", "README.md": ROOT / "README.md", "SKILL.md": ROOT / "skills/hear/SKILL.md"}
+DOCUMENTS = {
+    "LICENSE": ROOT / "LICENSE",
+    "THIRD-PARTY-LICENSES.txt": ROOT / "THIRD-PARTY-LICENSES.txt",
+    "README.md": ROOT / "README.md",
+    "SKILL.md": ROOT / "skills/hear/SKILL.md",
+}
+# Where a panic in a crate says that it happened.
+CRATE = re.compile(rb"index\.crates\.io-[0-9a-f]+[/\\]([\w-]+?)-(\d+\.\d+\.\d+[\w.+-]*)[/\\]")
 NPM_FILES = {"package.json", "npm-shrinkwrap.json", ".gitignore", "install.js", "run-hear.js", "binary.js", "binary-install.js"}
 VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
 CONFIG = tomllib.loads((ROOT / "dist-workspace.toml").read_text())["dist"]
@@ -76,7 +84,7 @@ def built_for(program):
 def same_documents(found):
     """Whether the documents are those of this checkout, whatever ends their lines."""
     return all(
-        found[name].replace(b"\r\n", b"\n") == path.read_bytes().replace(b"\r\n", b"\n")
+        found.get(name, b"").replace(b"\r\n", b"\n") == path.read_bytes().replace(b"\r\n", b"\n")
         for name, path in DOCUMENTS.items()
     )
 
@@ -118,9 +126,13 @@ def check_archive(path):
     found = {pathlib.PurePosixPath(name).name: content for name, content in members(path).items()}
     binary = "hear.exe" if "windows" in target else "hear"
     check(f"{path.name}: contents", set(found) == {binary, *DOCUMENTS} and found[binary][1], files=sorted(found))
-    check(f"{path.name}: documents", same_documents({name: found[name][0] for name in DOCUMENTS}))
+    check(f"{path.name}: documents", same_documents({name: data for name, (data, _) in found.items()}))
     program = found[binary][0]
     check(f"{path.name}: system", built_for(program) == target, bytes=len(program), sha256=digest(program))
+    notices = DOCUMENTS["THIRD-PARTY-LICENSES.txt"].read_text()
+    named = sorted({b" ".join(match).decode() for match in CRATE.findall(program)})
+    missing = [crate for crate in named if f"\n{crate} (" not in notices]
+    check(f"{path.name}: notices of its crates", named and not missing, named=len(named), missing=missing)
     leaked = sorted({match.decode() for match in PRIVATE.findall(program)})
     check(f"{path.name}: nothing private", not leaked, found=leaked)
     if "linux" in target:

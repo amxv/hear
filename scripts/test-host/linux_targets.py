@@ -166,7 +166,9 @@ sound = array.array("h", (noise.randint(-8000, 8000) for _ in range(audio.RATE /
 (OUT / "noise.pcm").write_bytes(sound)
 streamer = OUT / "streaming-app"
 shutil.copy(shutil.which("pacat"), streamer)
-stream = f"{streamer} --device=hear_test --rate=48000 --channels=1 --format=s16le --latency-msec=20"
+# In blocks of 512 frames. At 20 ms PipeWire takes 128, and then a processor that the
+# host of a virtual machine takes away for 2 ms already loses one, which hear reports.
+stream = f"{streamer} --device=hear_test --rate=48000 --channels=1 --format=s16le --latency-msec=60"
 for name, command, trigger in (
     ("an open stream", stream.split(), sound),
     ("a new stream", ["bash", "-c", f"read; {stream} <{OUT / 'noise.pcm'}; sleep 30"], b"\n"),
@@ -191,8 +193,8 @@ for name, command, trigger in (
         begin = next(at for at in range(0, len(data), 2) if data[at : at + 2] != b"\0\0")
         at = sound.find(data[begin + 2000 : begin + 2040])
         missing.append((at - 2000) // 2 if at >= 0 else None)
-    # PipeWire may run a new stream for a cycle or two before anyone can link it.
-    allowed = 480 if name == "a new stream" else 0
+    # PipeWire may run a new stream for one block before anyone can link it.
+    allowed = 512 if name == "a new stream" else 0
     check(
         f"the start of a sound that begins on ready, from {name}",
         not results and all(frames is not None and frames <= allowed for frames in missing),

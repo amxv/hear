@@ -197,4 +197,6 @@ See [AGENTS.md](https://github.com/amxv/hear/blob/main/AGENTS.md) for the layout
 
 ## License
 
-Apache-2.0
+Apache-2.0. The notices of the code that hear links are in
+[THIRD-PARTY-LICENSES.txt](https://github.com/amxv/hear/blob/main/THIRD-PARTY-LICENSES.txt),
+which every archive and the npm package contain.

@@ -44,6 +44,12 @@ A release consists of an archive with a checksum and an attestation for each of 
 
 Pushing a version tag publishes. Follow `.agents/skills/release/SKILL.md` and never push a tag for any other reason.
 
+## Licenses of dependencies
+
+Every archive and the npm package contain `THIRD-PARTY-LICENSES.txt`, with the notices of the linked crates, the Rust standard library and the npm launcher. `just licenses` writes it from `Cargo.lock`, on Linux, and `just check` fails if it is out of date. Run it after every change of a dependency or of the Rust version.
+
+The script stops at a license it does not know or a crate without a text. Then decide whether hear may ship that code under Apache-2.0, and say so in `scripts/licenses.py`.
+
 ## Before the first release
 
 Nothing has been published yet, but the README and the docs site already describe the released hear. The owner decides on the launch. It then takes these steps, in this order:
@@ -51,5 +57,4 @@ Nothing has been published yet, but the README and the docs site already describ
 1. **Names.** Confirm that the npm scope `@amxv` belongs to the owner and that `hear` is free in it.
 2. **Visibility.** Make the repository public. The npm package and the documented downloads fetch release files without signing in, and GitHub attests builds of private repositories only on its Enterprise plan.
 3. **npm token.** Store `NPM_TOKEN` as a GitHub Actions secret. The first publication needs a token that may write to the whole scope, because the package does not exist yet.
-4. **Licenses of dependencies.** Decide how the notices of the linked crates ship. The archives contain only hear's own license.
-5. **Release.** Follow the release skill, then install the published package on each system.
+4. **Release.** Follow the release skill, then install the published package on each system.

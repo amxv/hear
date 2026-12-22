@@ -56,6 +56,8 @@ where things live, the contracts to preserve and how to verify a change.
   `watch_soak.py` compares a long watch with what played, frame by frame. Both run
   on Linux and on a Mac. `examples.py` runs every `hear` command in the README, the
   docs and the skill as it is written, on Linux.
+- `scripts/licenses.py`, `licenses/`: the notices of linked code, and the texts that
+  some crates leave out of what they publish.
 - `scripts/check_release.py`: checks built or published archives and the npm package,
   and runs the program for this machine.
 - `scripts/bench/`: measurements to repeat on one machine. `live.py` measures how fast
@@ -140,9 +142,12 @@ where things live, the contracts to preserve and how to verify a change.
   published without replacing anything.
 - Capture never widens. An unsupported or lost target is an error, and no input
   device is ever opened.
-- What ships is what `dist` builds: the program, `LICENSE`, `README.md` and `SKILL.md`.
-  Links in the last two are complete addresses, because they are read outside the
-  repository. An example that is documented runs.
+- What ships is what `dist` builds: the program, `LICENSE`, `THIRD-PARTY-LICENSES.txt`,
+  `README.md` and `SKILL.md`. Links in the last two are complete addresses, because
+  they are read outside the repository. An example that is documented runs.
+- Every crate that a program links has a license that `scripts/licenses.py` accepts and
+  a notice in `THIRD-PARTY-LICENSES.txt`. `just licenses` writes that file and
+  `just check` fails if it is out of date.
 - One FFmpeg process makes all parts of a cut, and WAV files are read without
   ffprobe. FFmpeg gets argument lists and may open local files only.
 - Error codes, exit statuses and JSON fields are stable. Add, do not rename.
@@ -237,6 +242,10 @@ where things live, the contracts to preserve and how to verify a change.
 - The npm package does not verify checksums, only HTTPS. That is dist's installer.
 - `min-glibc-version` is set by hand. dist assumes 2.31 and would let npm install a
   program that cannot start.
+- The notices come from a script of our own instead of cargo-about, which knows neither
+  the standard library nor the npm launcher. Of several licenses hear takes MIT, whose
+  short text names the authors. audio_thread_priority is under MPL-2.0, which asks for
+  a link to its source and would ask for our changes, so never patch it.
 - `unsafe_code` is forbidden in both packages.
 - A closed pipe ends `stream` and `monitor` with success, because closing it is how
   a reader says it has enough. `monitor` repeats unchanged levels every 5 s, since

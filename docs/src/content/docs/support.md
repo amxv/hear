@@ -83,7 +83,7 @@ They use 5 to 13 MB of memory. A watch adds 11 MB for each minute it keeps, and 
 
 ## When hear misses sound
 
-If the computer stalls, as an overloaded virtual machine does, or if you stop hear with Ctrl-Z and continue it, sound goes by that hear does not get. About 10 ms can be enough. hear compares the times that the audio system gives with the sound and finds what is missing. A recording then fails with `discontinuity`, and a watch forgets what came before. The error says where the loss is and how long. In our tests on a Mac and on Linux, hear reported every hold from 20 ms to one second.
+If the computer stalls, as an overloaded virtual machine does, or if you stop hear with Ctrl-Z and continue it, sound goes by that hear does not get. About 10 ms can be enough, and 2 ms for an application that plays in the smallest blocks. hear compares the times that the audio system gives with the sound and finds what is missing. A recording then fails with `discontinuity`, and a watch forgets what came before. The error says where the loss is and how long. In our tests on a Mac and on Linux, hear reported every hold from 20 ms to one second.
 
 An application may simply pause, so a gap in its sound alone proves no loss. hear takes it for a pause unless it finds that it was held up itself. In these cases it cannot tell, and silence can stand where something was played:
 

@@ -12,7 +12,7 @@ For maintainers. To install hear, see [Install](/docs/install).
 
 [dist](https://axodotdev.github.io/cargo-dist/) builds everything from `dist-workspace.toml`:
 
-- one archive for each of five systems, with the program, the license, the README and `SKILL.md`
+- one archive for each of five systems, with the program, the license, the notices of the code it links, the README and `SKILL.md`
 - a SHA-256 file beside each archive, and a GitHub attestation of where it was built
 - the npm package `@amxv/hear`, which downloads the matching archive when it is installed
 
@@ -28,6 +28,6 @@ GitHub's runners build each program on its own system. The Linux ones use Ubuntu
 python3 scripts/check_release.py DIRECTORY
 ```
 
-This checks downloaded artifacts: checksums, contents, the system each program is built for, the glibc it needs, and that no private path or test-only code got in. It also runs the program that fits the machine. `scripts/test-host/examples.py` runs every example of this documentation with a given program on Linux.
+This checks downloaded artifacts: checksums, contents, a notice for every linked crate, the system each program is built for, the glibc it needs, and that no private path or test-only code got in. It also runs the program that fits the machine. `scripts/test-host/examples.py` runs every example of this documentation with a given program on Linux.
 
 The steps of a release, and what must be settled before the first one, are in the repository: `.agents/skills/release/SKILL.md` and `CONTRIBUTORS.md`.
