@@ -37,6 +37,7 @@ use crate::catalog::{self, Application, Device};
 use crate::error::{ErrorCode, HearError, Result};
 use crate::session::{CaptureSession, SessionEvent};
 use crate::target::{CaptureTarget, TargetKind, TargetScope, TargetSelector};
+use crate::worker;
 use reader::{Alive, Message, QUEUED_BLOCKS, Queue, Read, Reader, Source, broken};
 
 /// Audio moved from the library in one read, in milliseconds.
@@ -101,24 +102,9 @@ fn within<T: Send + 'static>(
     cancel: &CancelToken,
     work: impl FnOnce() -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    let (sender, answer) = sync_channel(1);
-    std::thread::Builder::new()
-        .name("hear-open".to_owned())
-        .spawn(move || {
-            let _ = sender.send(work());
-        })
-        .map_err(|error| HearError::io("Cannot start a thread", &error))?;
-    let end = Instant::now() + limit;
-    loop {
-        match answer.recv_timeout(READ_TIMEOUT) {
-            Ok(result) => return result,
-            Err(_) if cancel.is_cancelled() => {
-                return Err(HearError::new(ErrorCode::Interrupted, "Interrupted"));
-            }
-            Err(RecvTimeoutError::Timeout) if Instant::now() < end => {}
-            Err(_) => return Err(no_answer()),
-        }
-    }
+    worker::start("hear-open", work)?
+        .wait(Instant::now() + limit, cancel)?
+        .unwrap_or_else(|| Err(no_answer()))
 }
 
 fn no_answer() -> HearError {

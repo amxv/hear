@@ -71,6 +71,14 @@ hear last 15 chime.wav
 
 End the watch with Ctrl-C or `hear stop`.
 
+## See what is playing
+
+```bash
+hear now
+```
+
+This prints the track and position of the open media players. No other command asks them.
+
 ## Check a sound
 
 ```bash

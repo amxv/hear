@@ -16,4 +16,5 @@ Keep the newest release first. Describe user-visible behavior and important inst
 - Describe, cut and convert files with `hear info`, `hear cut` and `hear convert`. One command cuts up to eight parts.
 - Wait for a sound with `hear wait`, or record from a sound until silence with `hear record --until-silence`.
 - Test live sound or a file with `hear assert`, watch levels with `hear monitor` and pipe raw samples with `hear stream`.
+- Show the track and position of open media players with `hear now`: Spotify and Music on a Mac, and every player that uses the system's media controls on Windows and Linux.
 - Keep the last minute of sound in memory with `hear watch` and save what you just heard with `hear last 15`. See it with `hear status` and end it with `hear stop`.

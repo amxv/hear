@@ -12,8 +12,8 @@ hear cut mix.flac 1:05 1:12 hook.wav
 ```
 
 hear is being rebuilt as a native Rust program and has no release yet. Today it
-records outputs and applications, watches and tests live sound, and cuts and
-converts files. Recent history and playback details come next.
+records outputs and applications, watches and tests live sound, keeps what you
+just heard, asks media players for their track, and cuts and converts files.
 
 ## Recording
 
@@ -90,6 +90,21 @@ A watch runs only while you leave it open and writes no sound to disk by itself.
 Other commands reach it through a socket that only you can use, or a named pipe
 on Windows. Nothing listens on the network.
 
+## What a player is playing
+
+```sh
+hear now                                  # track and position of open players
+```
+
+On a Mac hear can ask Spotify and Music. The first time, macOS asks whether your
+terminal may control the player. On Windows hear asks every player in the system's
+media controls, and on Linux every one that supports MPRIS. It never starts or
+controls a player, and no other command asks one.
+
+If several players play at once, all are listed and none is marked as current. No
+open player is an answer. A player that does not answer is an error unless another
+one is playing.
+
 ## Files
 
 ```sh
@@ -133,6 +148,12 @@ shapes are in [schemas/hear-v1.schema.json](schemas/hear-v1.schema.json).
 | Linux with PipeWire | Tested on Ubuntu 24.04, Debian 12 and 13 with virtual outputs | Tested on the same systems |
 | macOS 14.2 or later | Tested on macOS 27.2 with Apple silicon | Tested on macOS 27.2 with Apple silicon, default output only |
 | Windows 10 version 2004 or later | Capture untested | Needs Windows 11 or Server 2022. Starts and stops on Server 2025, sound and isolation untested |
+
+| Platform | `hear now` |
+|---|---|
+| Linux | Tested on Ubuntu 24.04 with mpv and with simulated players, among them Spotify's metadata |
+| macOS | Spotify and Music, both untested |
+| Windows 10 version 1809 or later | Not tested yet |
 
 FFmpeg and ffprobe are looked for only by the commands that need them.
 

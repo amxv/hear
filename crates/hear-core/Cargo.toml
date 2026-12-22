@@ -16,8 +16,8 @@ name = "hear_core"
 
 [features]
 default = ["native"]
-# Native OS capture. PipeWire is loaded at run time, never linked.
-native = ["dep:audio_thread_priority", "dep:capture", "dep:thread-priority", "dep:windows-service"]
+# Native OS capture and media players. PipeWire is loaded at run time, never linked.
+native = ["dep:audio_thread_priority", "dep:capture", "dep:thread-priority", "dep:windows", "dep:windows-service", "dep:zbus"]
 # Deterministic replay source selected by HEAR_TEST_SOURCE. Test builds only;
 # release and dist builds never enable it.
 replay = []
@@ -32,7 +32,13 @@ rubato = { version = "5.1.1", default-features = false, features = ["fft_resampl
 serde.workspace = true
 serde_json.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Asks media players over D-Bus. Pure Rust, without libdbus.
+zbus = { version = "6.8.0", default-features = false, features = ["default-rt"], optional = true }
+
 [target.'cfg(windows)'.dependencies]
+# Asks the media controls of Windows. The capture library uses the same version.
+windows = { version = "0.62.2", default-features = false, features = ["std", "ApplicationModel", "Foundation_Collections", "Media_Control"], optional = true }
 # Keeps the reader thread ahead of the capture library's short queue.
 thread-priority = { version = "3.1.1", optional = true }
 # Asks whether the audio service runs, which its own interfaces do not tell.

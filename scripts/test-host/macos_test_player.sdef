@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="hear test player">
+  <suite name="Player" code="spfy" description="The part of Spotify's dictionary that hear reads.">
+    <enumeration name="player state enumeration" code="ePlS">
+      <enumerator name="stopped" code="kPSS"/>
+      <enumerator name="playing" code="kPSP"/>
+      <enumerator name="paused" code="kPSp"/>
+    </enumeration>
+    <class name="application" code="capp" description="The player.">
+      <cocoa class="TestApplication"/>
+      <property name="current track" code="pTrk" type="track" access="r"/>
+      <property name="player state" code="pPlS" type="player state enumeration" access="r"/>
+      <property name="player position" code="pPos" type="real" access="r"/>
+    </class>
+    <class name="track" code="trak" description="A track.">
+      <cocoa class="TestTrack"/>
+      <property name="id" code="ID  " type="text" access="r"><cocoa key="trackId"/></property>
+      <property name="name" code="pnam" type="text" access="r"/>
+      <property name="artist" code="pArt" type="text" access="r"/>
+      <property name="album" code="pAlb" type="text" access="r"/>
+      <property name="album artist" code="pAlA" type="text" access="r"/>
+      <property name="track number" code="pTrN" type="integer" access="r"/>
+      <property name="disc number" code="pDsN" type="integer" access="r"/>
+      <property name="duration" code="pDur" type="integer" access="r"/>
+      <property name="spotify url" code="spur" type="text" access="r"/>
+      <property name="artwork url" code="aUrl" type="text" access="r"/>
+    </class>
+  </suite>
+</dictionary>

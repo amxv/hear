@@ -70,6 +70,10 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
             let output = Output::new(args.json, false);
             finish(output, commands::targets::applications(output))
         }
+        Command::Now(args) => {
+            let output = Output::new(args.json, false);
+            finish(output, commands::now::run(output))
+        }
         Command::Info(args) => {
             let output = Output::new(args.json, false);
             finish(output, commands::media::info(&args, output))

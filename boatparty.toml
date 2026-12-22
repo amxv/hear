@@ -23,7 +23,8 @@ check = '''
 command -v just >/dev/null && command -v pw-play >/dev/null && command -v pactl >/dev/null \
   && command -v wireplumber >/dev/null && command -v dbus-run-session >/dev/null \
   && command -v clang >/dev/null && command -v llvm-ar >/dev/null \
-  && command -v ffmpeg >/dev/null && command -v strace >/dev/null && python3 -c 'import jsonschema'
+  && command -v ffmpeg >/dev/null && command -v strace >/dev/null && command -v mpv >/dev/null \
+  && dpkg -s mpv-mpris >/dev/null 2>&1 && python3 -c 'import jsonschema, dbus, gi'
 '''
 run = '''
 set -e
@@ -31,7 +32,8 @@ sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
   just clang llvm \
   pipewire pipewire-pulse pipewire-bin wireplumber pulseaudio-utils dbus dbus-user-session \
-  ffmpeg strace python3 python3-jsonschema
+  ffmpeg strace python3 python3-jsonschema \
+  mpv mpv-mpris python3-dbus python3-gi
 '''
 
 [[ensure]]

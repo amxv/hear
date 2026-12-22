@@ -29,7 +29,10 @@ where things live, the contracts to preserve and how to verify a change.
     encoder, and safe publication. Every command that saves captured audio uses
     `Destination` and `Sink`.
   - `media/`: `info`, `cut`, `convert`, decoding and compressed recording. Codec
-    options are in `format.rs` only, and only this module starts other programs.
+    options are in `format.rs` only, and only this module starts FFmpeg.
+  - `players/`: what media players say they play, with one file per system and
+    `replay.rs` for tests. `player.js` is what `osascript` runs on a Mac.
+  - `worker.rs`: waiting with a limit for a call that may never return.
 - `src/`: the `hear` command. `cli.rs` parses, `commands/` adapts, `events.rs`
   defines the shapes of live commands, `text.rs` words the text for people and
   `output.rs` prints every byte.
@@ -44,7 +47,7 @@ where things live, the contracts to preserve and how to verify a change.
   system, and the `linux` files run in a private PipeWire session.
   `windows_targets.py` runs on any Windows machine and lists what it could not
   verify without an audio output. The `macos` files play quiet tones on a Mac that
-  someone uses.
+  someone uses. The `players` files test `hear now` with players of their own.
 - `scripts/bench/`: measurements to repeat on one machine.
 - `docs/`: a separate Astro/ZueDocs workspace with its own Bun lockfile.
 - `hear.ts`, `mac.ts`, `audio.ts`, `audio.test.ts`, `package.json`, `bun.lock`:
@@ -91,6 +94,13 @@ where things live, the contracts to preserve and how to verify a change.
   after its output disappeared or its application moved to another output, so
   digital silence is held back until a check confirms it. An application that
   plays on an output hear does not record ends with `unsupported`.
+- Only `hear now` asks media players. `tests/now.rs` runs every other command and
+  fails if one does, or if a new command is missing there. No player is ever
+  started: macOS addresses it by process ID and Linux by its unique bus name,
+  because asking by name would start it.
+- `hear now` says that nothing plays only if every open player answered. One that
+  did not is an error, unless another one is playing. All players together have 4.5
+  seconds.
 - hear must not hold up what it records. On macOS a second tap can keep an
   application from starting to play, so one is opened rarely and never while an
   application may be about to start.
@@ -175,6 +185,14 @@ where things live, the contracts to preserve and how to verify a change.
   decoded and hear passes the complaint on as `warning`.
 - Cuts use `aresample=async=1:first_pts=0`, so audio that begins later than its
   file keeps its place. On other files it changes no sample.
+- Players are asked through public interfaces only. macOS has none for the media
+  session of any program, so hear asks single players through `osascript`: it needs
+  no unsafe code, and a child can be ended when a player hangs. Every further player
+  costs its users one more prompt.
+- On Linux zbus talks D-Bus in safe Rust, without libdbus. Every question has a
+  connection and a thread of its own, so a player that hangs holds up nobody. On
+  Windows the WinRT methods of `windows` are safe functions, in the version that the
+  capture library already uses.
 - lofty reads the tags of WAV files, to save an ffprobe per file.
 - Automatic files hold 540 s in mono or 270 s in stereo, which keeps each under
   the 50 MiB limit of the model listener.
@@ -202,6 +220,8 @@ binary is linked and run. There is no Windows machine with an audio output yet.
 On a Mac, `scripts/test-host/macos_targets.py` and `macos_live.py` test the fetched
 binary. macOS holds the program that runs them responsible, so that program needs
 the system audio permission. Never leave a permission prompt open.
+`macos_players.py` needs a binary with the replay feature and someone to answer two
+prompts. Agree on that first.
 
 On Linux run the `just` recipes of the same names. No audio library is needed to
 build. The file tests need FFmpeg with its usual encoders. Two checks of

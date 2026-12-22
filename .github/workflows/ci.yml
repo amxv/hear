@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, gg/hear-rust] # temporary: checks hear now on Windows
     paths:
       - ".github/workflows/ci.yml"
       - ".github/workflows/release.yml"
@@ -106,3 +106,7 @@ jobs:
         env:
           HEAR_TEST_SERVICE: "1"
         run: python scripts/test-host/windows_targets.py "$PWD/target/release/hear.exe"
+
+      - name: Media players
+        if: "!cancelled()"
+        run: python scripts/test-host/windows_players.py "$PWD/target/release/hear.exe"

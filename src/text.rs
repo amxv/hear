@@ -4,7 +4,10 @@ use std::collections::BTreeMap;
 
 use hear_core::live::LevelReading;
 use hear_core::media::Exported;
-use hear_core::{Application, CaptureReport, ChannelLevel, Clip, Device, HearError, MediaInfo};
+use hear_core::{
+    Application, CaptureReport, ChannelLevel, Clip, Device, HearError, MediaInfo, NowPlaying,
+    Player, PlayerState,
+};
 
 use crate::events::{Assertion, Detection, Verdict, WatchStatus, WatchSummary};
 
@@ -170,6 +173,68 @@ pub fn applications(applications: &[Application]) -> String {
     table(["PID", "NAME"], rows.collect())
 }
 
+pub fn now_playing(now: &NowPlaying) -> String {
+    let mut text = now
+        .players
+        .iter()
+        .map(player)
+        .collect::<Vec<_>>()
+        .join("\n");
+    if now.players.is_empty() {
+        let what = now.limited_to.map_or_else(
+            || "No media player".to_owned(),
+            |names| format!("None of {}", names.join(", ")),
+        );
+        line(&mut text, &format!("{what} is open."));
+    }
+    if !now.unavailable.is_empty() {
+        text.push('\n');
+    }
+    for player in &now.unavailable {
+        line(&mut text, &plain(&player.message));
+        if let Some(hint) = &player.hint {
+            line(&mut text, &plain(&format!("hint: {hint}")));
+        }
+    }
+    text
+}
+
+/// A player, its track and where it is, as far as they are known.
+fn player(player: &Player) -> String {
+    let state = match player.state {
+        PlayerState::Playing => "playing",
+        PlayerState::Changing => "changing track",
+        PlayerState::Paused => "paused",
+        PlayerState::Stopped => "stopped",
+    };
+    let track = [&player.title, &player.artist, &player.album];
+    let clock = |seconds: f64| {
+        let seconds = seconds as u64;
+        format!("{}:{:02}", seconds / 60, seconds % 60)
+    };
+    let place = match (player.position_seconds, player.duration_seconds) {
+        (Some(position), Some(length)) => Some(format!("{} of {}", clock(position), clock(length))),
+        (Some(position), None) => Some(clock(position)),
+        (None, length) => length.map(clock),
+    };
+    let details = [
+        place,
+        player.disc_number.map(|disc| format!("disc {disc}")),
+        player.track_number.map(|track| format!("track {track}")),
+        player.url.clone(),
+    ];
+    let mut text = format!("{} · {state}\n", plain(&player.name));
+    for parts in [
+        track.into_iter().flatten().cloned().collect::<Vec<_>>(),
+        details.into_iter().flatten().collect(),
+    ] {
+        if !parts.is_empty() {
+            line(&mut text, &plain(&parts.join(" · ")));
+        }
+    }
+    text
+}
+
 pub fn failure(error: &HearError) -> String {
     let mut text = format!("hear: {error}\n");
     if let Some(hint) = &error.hint {
@@ -179,6 +244,12 @@ pub fn failure(error: &HearError) -> String {
         line(&mut text, &format!("saved: {}", path.display()));
     }
     text
+}
+
+/// Text that another program chose, such as a title, without what would control the
+/// terminal.
+fn plain(text: &str) -> String {
+    text.replace(char::is_control, " ")
 }
 
 fn line(text: &mut String, line: &str) {
@@ -203,7 +274,7 @@ fn table(header: [&str; 2], rows: Vec<[String; 2]>) -> String {
         .unwrap_or_default();
     let mut text = format!("{:width$}  {}\n", header[0], header[1]);
     for [first, second] in rows {
-        text.push_str(&format!("{first:width$}  {second}\n"));
+        text.push_str(&format!("{first:width$}  {}\n", plain(&second)));
     }
     text
 }
@@ -217,7 +288,7 @@ fn title(tags: &BTreeMap<String, String>) -> String {
     if parts.is_empty() {
         String::new()
     } else {
-        format!("{}\n", parts.join(" · "))
+        format!("{}\n", plain(&parts.join(" · ")))
     }
 }
 

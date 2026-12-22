@@ -142,6 +142,30 @@ hear apps [--json]
 
 These list the outputs with the IDs `--device` takes, and the applications that use audio with their process IDs. Neither records anything. `--app` and `--pid` also accept a running application that has not used audio yet and is not in the list.
 
+## hear now
+
+```text
+hear now [--json]
+```
+
+Asks the open media players for their state, track and position. It is the only command that asks a player, and it never starts one, controls one or downloads a cover. The answer takes at most 5 seconds, also when a player hangs.
+
+| System | Players |
+|---|---|
+| macOS | Spotify and Music |
+| Windows | Every player that the media controls of Windows show |
+| Linux | Every player that supports MPRIS, as most players and browsers do |
+
+- The current player comes first and has `current` set to `true`: the only one that is playing, or if none is, the only one that is paused, or else the only one that is stopped. If several qualify, none is current and the choice is yours.
+- No open player is an answer with an empty list, not an error. On a Mac `limitedTo` names the only players that can be asked, so an empty list there does not mean that nothing plays.
+- What a player does not tell is `null`. Spotify's identifier and the link to the cover come from Spotify on macOS and Linux only, and Windows does not tell the process.
+- If a player does not answer while another one is playing, it is listed under `unavailable`. If none is playing, the command fails, because nobody knows then whether something plays.
+- A player tells what it plays, not whether it can be heard. Use `hear assert --audible` for that.
+
+A `pid` in the result can be used with `--pid` to record that player.
+
+On a Mac, the first question to each player makes macOS ask whether the app that runs hear, usually your terminal, may control it. Until that is answered hear fails with `access_denied`, and so it does if you refuse. You can change the answer in System Settings, Privacy & Security, Automation. macOS has no permission for reading only.
+
 ## hear info
 
 ```text

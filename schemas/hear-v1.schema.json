@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/amxv/hear/schemas/hear-v1.schema.json",
   "title": "hear machine output, version 1",
-  "description": "Every JSON object hear prints. A --json command prints one result on stdout or one error on stderr: report for a recording, clips for cut and convert, media for info, devices, apps, detection for wait, verdict for assert, watched for watch and stop, watchStatus for status and report for last. A command with --events, and monitor --json, prints one event per line on stdout and ends with a complete event, which carries its result, or an error event. Version 1 may gain optional fields.",
+  "description": "Every JSON object hear prints. A --json command prints one result on stdout or one error on stderr: report for a recording, clips for cut and convert, media for info, devices, apps, detection for wait, verdict for assert, watched for watch and stop, watchStatus for status, report for last and nowPlaying for now. A command with --events, and monitor --json, prints one event per line on stdout and ends with a complete event, which carries its result, or an error event. Version 1 may gain optional fields.",
   "anyOf": [
     {
       "$ref": "#/$defs/report"
@@ -30,6 +30,9 @@
     },
     {
       "$ref": "#/$defs/watchStatus"
+    },
+    {
+      "$ref": "#/$defs/nowPlaying"
     },
     {
       "$ref": "#/$defs/error"
@@ -1047,6 +1050,213 @@
         }
       },
       "unevaluatedProperties": false
+    },
+    "player": {
+      "type": "object",
+      "description": "An open media player. Null is what it does not tell.",
+      "required": [
+        "name",
+        "id",
+        "provider",
+        "pid",
+        "current",
+        "state",
+        "title",
+        "artist",
+        "album",
+        "albumArtist",
+        "trackNumber",
+        "discNumber",
+        "positionSeconds",
+        "durationSeconds",
+        "url",
+        "artworkUrl",
+        "spotifyUri"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": "string",
+          "description": "The system's identifier for the player."
+        },
+        "provider": {
+          "enum": [
+            "appleEvents",
+            "mediaControls",
+            "mpris",
+            "replay"
+          ],
+          "description": "The interface that answered."
+        },
+        "pid": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "The value --pid takes."
+        },
+        "current": {
+          "type": "boolean",
+          "description": "Whether this is the only player that is playing, or the only one that is paused if none is, or the only one that is stopped if none is paused either. At most one is."
+        },
+        "state": {
+          "enum": [
+            "playing",
+            "changing",
+            "paused",
+            "stopped"
+          ],
+          "description": "changing is the time between two tracks."
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artist": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Several are separated by commas."
+        },
+        "album": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "albumArtist": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trackNumber": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "discNumber": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "positionSeconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "durationSeconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A link to the track."
+        },
+        "artworkUrl": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A link to the cover, which hear does not download."
+        },
+        "spotifyUri": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Spotify's identifier, such as spotify:track:ID."
+        }
+      }
+    },
+    "nowPlaying": {
+      "type": "object",
+      "description": "What open media players say they are doing. An empty list means that none is open.",
+      "required": [
+        "schemaVersion",
+        "players",
+        "unavailable",
+        "limitedTo"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "players": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/player"
+          },
+          "description": "The current player first. If none is current, several qualify and the reader has to choose."
+        },
+        "unavailable": {
+          "type": "array",
+          "description": "Open players that did not answer. That is an error instead unless another player is playing.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "id",
+              "code",
+              "message",
+              "hint"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "code": {
+                "$ref": "#/$defs/errorBody/properties/code"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "hint": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "limitedTo": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The only players hear can ask on this system. Null when it asks every player that uses the media controls of the system."
+        }
+      }
     }
   }
 }

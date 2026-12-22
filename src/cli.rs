@@ -24,6 +24,7 @@ Examples:
   hear record 30 take.mp3   Record 30 seconds to take.mp3
   hear wait --app Music     Wait until an application makes a sound
   hear watch                Keep the last minute, to save with `hear last 15`
+  hear now                  Show what a media player is playing
   hear cut mix.flac 1:05 1:12 hook.wav
   hear record --help        Show every recording option"
 )]
@@ -56,6 +57,8 @@ pub enum Command {
     Devices(ListArgs),
     /// List the applications that use audio.
     Apps(ListArgs),
+    /// Show the track and position of open media players.
+    Now(NowArgs),
     /// Show the length, format, size and tags of a file.
     Info(InfoArgs),
     /// Save up to eight parts of a file.
@@ -355,6 +358,30 @@ pub struct LastArgs {
 
 #[derive(Debug, Args)]
 pub struct ListArgs {
+    /// Print one JSON object.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+#[command(after_help = "\
+Asks every open player and prints its state, track and position. Nothing is
+recorded, started or downloaded, and no other command asks a player. This takes at
+most 5 seconds. A player tells what it is playing, not whether you can hear it.
+
+On a Mac only Spotify and Music can be asked, and macOS asks you once for each
+whether your terminal may control it. On Windows these are the players shown in
+the media controls, and on Linux those that support MPRIS.
+
+The current player comes first: the only one that is playing, or if none is, the
+only one that is paused. With --json it has \"current\": true. If several play at
+once, none has, and the choice is yours.
+
+No open player is a success with an empty list. If a player does not answer and no
+other one is playing, hear does not know, which is a failure.
+
+Exit status: 0 success, 1 failure, 2 usage, 130 interrupted.")]
+pub struct NowArgs {
     /// Print one JSON object.
     #[arg(long)]
     pub json: bool,

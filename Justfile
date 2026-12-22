@@ -41,6 +41,7 @@ linux-smoke: build-release
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_live.py "$PWD/target/release/hear"
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_watch.py "$PWD/target/release/hear"
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_isolation.py "$PWD/target/release/hear"
+    scripts/test-host/linux-session.sh python3 scripts/test-host/linux_players.py "$PWD/target/release/hear"
 
 # Cross-compile a macOS binary for testing on a Mac. See the script for its setup.
 build-macos *args:
