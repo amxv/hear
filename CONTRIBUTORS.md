@@ -46,11 +46,10 @@ Pushing a version tag publishes. Follow `.agents/skills/release/SKILL.md` and ne
 
 ## Before the first release
 
-Nothing has been published yet, and the README and the docs already describe the released hear. The owner decides on the launch. It then takes these steps, in this order:
+Nothing has been published yet, but the README and the docs site already describe the released hear. The owner decides on the launch. It then takes these steps, in this order:
 
 1. **Names.** Confirm that the npm scope `@amxv` belongs to the owner and that `hear` is free in it.
 2. **Visibility.** Make the repository public. The npm package and the documented downloads fetch release files without signing in, and GitHub attests builds of private repositories only on its Enterprise plan.
-3. **Docs site.** Link `docs/` to a Vercel project, run `just vercel-provision`, set the final address in `docs/astro.config.mjs`, `docs/src/data/docs.ts` and `homepage` in `Cargo.toml`, then let a docs change on `main` deploy it. Afterwards delete `scripts/provision-vercel.mjs`, its test and the recipe in the `Justfile`.
-4. **npm token.** Store `NPM_TOKEN` as a GitHub Actions secret. The first publication needs a token that may write to the whole scope, because the package does not exist yet.
-5. **Licenses of dependencies.** Decide how the notices of the linked crates ship. The archives contain only hear's own license.
-6. **Release.** Follow the release skill, then install the published package on each system.
+3. **npm token.** Store `NPM_TOKEN` as a GitHub Actions secret. The first publication needs a token that may write to the whole scope, because the package does not exist yet.
+4. **Licenses of dependencies.** Decide how the notices of the linked crates ship. The archives contain only hear's own license.
+5. **Release.** Follow the release skill, then install the published package on each system.

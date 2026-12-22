@@ -60,9 +60,8 @@ where things live, the contracts to preserve and how to verify a change.
   and runs the program for this machine.
 - `scripts/bench/`: measurements to repeat on one machine. `live.py` measures how fast
   live commands react and what they use, `cuts.py` compares ways to cut.
-- `docs/`: a separate Astro/ZueDocs workspace with its own Bun lockfile.
-- `scripts/provision-vercel.mjs`: creates the deployment secret of the docs site, once.
-  Delete it after the launch. `CONTRIBUTORS.md` lists what else a launch needs.
+- `docs/`: a separate Astro/ZueDocs workspace with its own Bun lockfile, published at
+  https://hear.ashray.xyz. `CONTRIBUTORS.md` lists what a launch still needs.
 
 ## Contracts
 

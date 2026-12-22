@@ -25,4 +25,4 @@ just docs-check
 
 The workflow builds the site inside `docs/` and copies the result to `.vercel/output` in the repository root, where it runs Vercel. The project's root directory is `docs`, and Vercel would look for `docs/docs` if it ran inside it.
 
-The workflow needs the secret `VERCEL_TOKEN` and the variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. Once `docs/` is linked to a Vercel project, `just vercel-provision` creates them, with a token that is limited to this project. Without them the deployment fails.
+The site is the Vercel project `hear-docs`, served at [hear.ashray.xyz](https://hear.ashray.xyz). The workflow needs the secret `VERCEL_TOKEN`, a token limited to that project, and the variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. Without them the deployment fails.
