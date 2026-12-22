@@ -6,7 +6,9 @@ category: Distribution
 summary: User-facing release history.
 ---
 
-## Unreleased
+## 0.1.0 (2026-12-22)
+
+The first release.
 
 - Record the default output to WAV with `hear`, `hear SECONDS` and `hear record`, with JSON and event output.
 - Record one output with `--device`, or one application with `--app` or `--pid`. List them with `hear devices` and `hear apps`.
