@@ -7,9 +7,6 @@
 /docs/dist/
 /docs/.vercel/
 
-# Bun dependencies for the legacy root CLI (removed at cutover)
-node_modules/
-
 # Local tooling
 /.vercel/
 *.tgz

@@ -4,12 +4,7 @@ set positional-arguments
 default:
     @just --list
 
-bootstrap *args:
-    python3 scripts/bootstrap.py "$@"
-
-bootstrap-clean:
-    python3 scripts/cleanup.py
-
+# Needed once, before the docs site is first deployed. See CONTRIBUTORS.md.
 vercel-provision:
     node scripts/provision-vercel.mjs
 

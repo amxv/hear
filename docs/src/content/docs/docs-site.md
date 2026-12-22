@@ -21,7 +21,7 @@ just docs-check
 
 ## Deployment
 
-`.github/workflows/docs.yml` deploys to Vercel when a push to `main` changes `docs/**`, and never otherwise. `git.deploymentEnabled: false` in `docs/vercel.json` keeps Vercel from deploying every push as well, because each one counts against a daily quota. For the same reason `scripts/should-build.mjs` is not used as an ignored build step: Vercel counts those too.
+`.github/workflows/docs.yml` deploys to Vercel when a push to `main` changes `docs/**`, and never otherwise. `git.deploymentEnabled: false` in `docs/vercel.json` keeps Vercel from deploying every push as well, because each one counts against a daily quota. Vercel's ignored build step is no way around that: it counts canceled builds too.
 
 The workflow builds the site inside `docs/` and copies the result to `.vercel/output` in the repository root, where it runs Vercel. The project's root directory is `docs`, and Vercel would look for `docs/docs` if it ran inside it.
 

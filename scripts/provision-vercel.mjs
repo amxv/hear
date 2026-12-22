@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const keychainService = 'amxv vercel bootstrap token';
-const templateNames = new Set(['amxv/go-cli-template', 'amxv/rust-cli-template']);
 
 export function readLinkedProject(projectRoot) {
   const location = path.join(projectRoot, 'docs', '.vercel', 'project.json');
@@ -89,9 +88,6 @@ export function repositoryName(command = execute) {
   const name = command('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner']);
   if (!/^[\w.-]+\/[\w.-]+$/.test(name)) {
     throw new Error('Cannot identify the GitHub repository. Configure git origin and gh authentication.');
-  }
-  if (templateNames.has(name.toLowerCase())) {
-    throw new Error('Refusing to provision the source template. Bootstrap a new GitHub repository first.');
   }
   return name;
 }

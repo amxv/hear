@@ -60,9 +60,8 @@ where things live, the contracts to preserve and how to verify a change.
 - `scripts/bench/`: measurements to repeat on one machine. `live.py` measures how fast
   live commands react and what they use, `cuts.py` compares ways to cut.
 - `docs/`: a separate Astro/ZueDocs workspace with its own Bun lockfile.
-- `hear.ts`, `mac.ts`, `audio.ts`, `audio.test.ts`, `package.json`, `bun.lock`:
-  the previous CLI, kept only until the Rust one is installed. Do not extend or
-  match it.
+- `scripts/provision-vercel.mjs`: creates the deployment secret of the docs site, once.
+  Delete it after the launch. `CONTRIBUTORS.md` lists what else a launch needs.
 
 ## Contracts
 

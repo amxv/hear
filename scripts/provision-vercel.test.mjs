@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   createTokenRequest, mintProjectToken, obtainProjectToken,
-  provision, readLinkedProject, repositoryName
+  provision, readLinkedProject
 } from './provision-vercel.mjs';
 
 const linked = { projectId: 'prj_abcdefgh12345678', orgId: 'team_abc987654321' };
@@ -153,9 +153,7 @@ test('check mode reads but never changes GitHub secrets, variables, or Vercel to
   assert.match(logs.join('\n'), /Deployment secret: present/);
 });
 
-test('template source protection and linked project validation', (t) => {
-  assert.throws(() => repositoryName(() => 'amxv/go-cli-template'), /Refusing to provision/);
-  assert.throws(() => repositoryName(() => 'amxv/rust-cli-template'), /Refusing to provision/);
+test('linked project validation', (t) => {
   const root = fixture(t);
   assert.deepEqual(readLinkedProject(root), linked);
   writeFileSync(path.join(root, 'docs', '.vercel', 'project.json'), '{}');
