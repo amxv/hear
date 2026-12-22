@@ -14,7 +14,7 @@ use crate::cli::{LastArgs, WatchArgs};
 use crate::control::{self, Server};
 use crate::events::{Event, Loss, Ready, WatchStatus};
 use crate::output::{Output, complete_event, json_line};
-use crate::{Outcome, text};
+use crate::{Outcome, hangup, text};
 
 /// Bytes of events that may wait for the reader.
 const QUEUE_BYTES: usize = 64 * 1024;
@@ -22,6 +22,11 @@ const QUEUE_BYTES: usize = 64 * 1024;
 pub fn run(args: &WatchArgs, output: Output) -> Result<Outcome> {
     let history = Arc::new(History::new(args.buffer)?);
     let cancel = cancel_on_signal()?;
+    // Who reads events is there to see the recorder. Without them, nobody has to.
+    let unread = CancelToken::new();
+    if output == Output::Events {
+        hangup::watch(stdout_file()?, unread.clone(), cancel.clone())?;
+    }
     // Before the source opens, so that a second watch never listens.
     let claim = control::claim().map_err(|error| describe(error, &cancel))?;
     let mut session = session::open(&args.target.selector())?;
@@ -39,6 +44,9 @@ pub fn run(args: &WatchArgs, output: Output) -> Result<Outcome> {
     let Err(error) = history::watch(session.as_mut(), &history, &cancel, &mut keeper);
     // The source is released, and clients that wait for that can be told.
     let ending = server.finish();
+    if unread.is_cancelled() {
+        return Ok(Outcome::Success);
+    }
     if ending.stopped {
         if output == Output::Events {
             let _ = keeper.pump.offer(complete_event(&ending.summary)?, false);
@@ -81,8 +89,8 @@ fn describe(error: HearError, cancel: &CancelToken) -> HearError {
     described
 }
 
-/// Says what the watch does. It outlives the reader of its events: `hear stop`
-/// reaches it either way.
+/// Says what the watch does. Whether anyone still reads that is not its concern,
+/// see [`hangup`].
 struct Keeper {
     output: Output,
     pump: Pump,

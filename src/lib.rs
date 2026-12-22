@@ -5,6 +5,7 @@ pub mod cli;
 pub mod commands;
 pub mod control;
 pub mod events;
+pub mod hangup;
 pub mod output;
 pub mod text;
 

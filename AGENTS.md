@@ -72,6 +72,10 @@ where things live, the contracts to preserve and how to verify a change.
 - One watch per user. The system's lock on `watch.lock` decides who owns the
   endpoint, never the presence of a file. A live owner is never displaced, and
   one whose files are gone ends itself.
+- `watch --events` ends when the reader of its output is gone, so a crashed agent
+  leaves no recorder that nobody sees. `hangup.rs` notices it without waiting for
+  an event. An agent that wants the watch to outlive it runs `hear watch` without
+  `--events` and uses `hear status`.
 - No request to a watch carries a path. The client writes what it receives.
 - An application is one process and its children, pinned by process ID and start
   time. A name must match exactly one running application.

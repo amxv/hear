@@ -3,7 +3,7 @@
 
 mod support;
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, ChildStdout, Stdio};
 use std::time::{Duration, Instant};
 
@@ -356,25 +356,28 @@ fn a_lost_source_ends_the_watch() {
     Watch::start(&sandbox, MARKED, &[]);
 }
 
+/// Ends without any event: the source is silent and nothing else happens.
 #[test]
-fn a_watch_outlives_the_reader_of_its_events() {
+fn a_watch_ends_with_the_reader_of_its_events() {
     let sandbox = Sandbox::new();
-    let source = format!("{MARKED},loss_at=0.5");
-    let mut watch = Watch::start(&sandbox, &source, &[]);
+    let mut watch = Watch::start(&sandbox, "wave=silence,pace=realtime", &[]);
+    holds(&sandbox, 0.2);
+    assert_eq!(watch.child.try_wait().unwrap(), None);
+    let closed = Instant::now();
     drop(std::mem::replace(
         &mut watch.events,
         BufReader::new(other_pipe()),
     ));
-    holds(&sandbox, 0.2);
-    let started = Instant::now();
-    while status(&sandbox)["losses"] == 0 {
-        assert!(started.elapsed() < Duration::from_secs(5));
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    holds(&sandbox, 0.2);
-    exact(&sandbox, "0.2");
-    sandbox.run("", &["stop", "--json"]).result("watched");
     assert_eq!(watch.end(), 0);
+    // Windows notices it with the next write, once per second.
+    let limit = if cfg!(windows) { 2500 } else { 500 };
+    assert!(closed.elapsed() < Duration::from_millis(limit));
+    let mut errors = String::new();
+    let mut stderr = watch.child.stderr.take().unwrap();
+    stderr.read_to_string(&mut errors).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status(&sandbox)["watching"], false);
+    Watch::start(&sandbox, MARKED, &[]);
 }
 
 /// The output of a program that has ended.
@@ -387,6 +390,28 @@ fn other_pipe() -> ChildStdout {
     let output = child.stdout.take().unwrap();
     child.wait().unwrap();
     output
+}
+
+#[test]
+fn a_watch_without_events_needs_no_reader() {
+    let sandbox = Sandbox::new();
+    for args in [&["watch"][..], &["watch", "--json"]] {
+        let mut child = sandbox
+            .hear(MARKED, args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        drop(child.stdout.take());
+        let started = Instant::now();
+        while status(&sandbox)["watching"] == false {
+            assert!(started.elapsed() < Duration::from_secs(5));
+        }
+        std::thread::sleep(Duration::from_millis(1500));
+        exact(&sandbox, "1");
+        sandbox.run("", &["stop", "--json"]).result("watched");
+        child.wait().unwrap();
+    }
 }
 
 #[test]
@@ -431,7 +456,7 @@ fn arguments_are_checked_first() {
 #[cfg(unix)]
 mod endpoint {
     use std::fs::{self, Permissions};
-    use std::io::{Read, Write};
+    use std::io::Write;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::os::unix::net::UnixStream;
 
@@ -552,7 +577,7 @@ mod endpoint {
     #[test]
     fn signals_end_a_watch_and_its_endpoint() {
         let sandbox = Sandbox::new();
-        for name in ["INT", "TERM"] {
+        for name in ["INT", "TERM", "HUP"] {
             let mut watch = Watch::start(&sandbox, MARKED, &[]);
             let _silent = connect(&sandbox);
             let started = Instant::now();
@@ -563,6 +588,25 @@ mod endpoint {
             assert!(started.elapsed() < Duration::from_secs(1));
             assert!(!sandbox.path("hear/watch.sock").exists());
         }
+    }
+
+    /// Some programs give their children sockets instead of pipes.
+    #[test]
+    fn the_reader_of_events_can_hold_a_socket() {
+        let sandbox = Sandbox::new();
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let mut child = sandbox
+            .hear(MARKED, &["watch", "--events"])
+            .stdout(std::os::fd::OwnedFd::from(theirs))
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(&ours).read_line(&mut line).unwrap();
+        assert_eq!(parse("event", &line)["event"], "ready");
+        holds(&sandbox, 0.2);
+        drop(ours);
+        assert_eq!(child.wait().unwrap().code(), Some(0));
+        assert_eq!(status(&sandbox)["watching"], false);
     }
 
     #[test]

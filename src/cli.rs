@@ -290,8 +290,12 @@ pub enum PcmFormat {
 
 #[derive(Debug, Args)]
 #[command(after_help = "\
-Runs until Ctrl-C or `hear stop`, also when the program that reads its output is
-gone. Meanwhile `hear last` saves what was just heard and `hear status` shows how
+Runs until Ctrl-C or `hear stop`. With --events it also ends when the program
+that reads them closes the pipe or exits, so a crash leaves no recorder behind.
+To keep a watch for longer than that, start it without --events and look after it
+with `hear status`.
+
+Meanwhile `hear last` saves what was just heard and `hear status` shows how
 much there is. Only you can reach your watch, and you can run one at a time.
 
 The sound stays in memory and is gone when the watch ends. Nothing is written to
@@ -302,7 +306,8 @@ Examples:
   hear watch --buffer 5:00 --app Music
   hear last 15 --json              Save the last 15 of them
 
-Exit status: 0 stopped with `hear stop`, 1 failure, 2 usage, 130 interrupted.")]
+Exit status: 0 stopped with `hear stop` or reader closed, 1 failure, 2 usage, 130
+interrupted.")]
 pub struct WatchArgs {
     /// How much to keep, from 1 to 300 seconds.
     #[arg(long, value_name = "SECONDS", value_parser = time::parse_duration, default_value = "60")]

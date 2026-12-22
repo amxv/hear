@@ -97,7 +97,8 @@ Listens and keeps the last 60 seconds in memory, or as much as `--buffer` says, 
 - Each user can run one. A second one fails with `already_watching` and does not disturb the first.
 - If audio is lost, everything before the gap is discarded, so saved sound never hides one. With `--events` the loss is reported.
 - If the application or output goes away, the watch ends with an error.
-- It keeps running when the program that reads its events is gone. End it with `hear stop`.
+- With `--events` it ends, with status 0, as soon as the program that reads its output closes the pipe or exits. A crashed script or agent leaves no recorder behind. On Windows this takes up to a second, and event lines can start with spaces, which JSON allows.
+- Without `--events` nothing depends on a reader. Start it that way, in the background if you like, when the watch should outlive the program that starts it, then follow it with `hear status` and end it with `hear stop`. Closing the terminal it runs in ends it.
 
 The history takes 11 MiB of memory per minute. Of a source with more than two channels, it keeps the first two.
 

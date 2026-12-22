@@ -13,6 +13,7 @@ import array
 import json
 import os
 import pathlib
+import pty
 import random
 import re
 import shutil
@@ -170,6 +171,67 @@ check(
     "Ctrl-C",
     child.returncode == 130 and seconds < 1 and events[-1]["code"] == "interrupted" and released() and not SOCKET.exists(),
     seconds=seconds,
+)
+
+# Nobody reads the events any more, and nothing plays that could cause one.
+child, _ = start("watch", "--events")
+holds(0.5)
+begun = time.monotonic()
+child.stdout.close()
+status = child.wait(timeout=10)
+took = time.monotonic() - begun
+left = streams()
+check(
+    "the reader of the events is gone",
+    status == 0 and took < 1 and left == [] and not SOCKET.exists() and child.stderr.read() == "",
+    seconds=round(took, 3),
+    streams=left,
+)
+
+# The same after its reader was killed instead of closing anything.
+reader = subprocess.Popen(
+    ["python3", "-c", "import subprocess, sys; subprocess.Popen(sys.argv[1:], stdout=subprocess.PIPE).stdout.read()", HEAR, "watch", "--events"],
+    env=ENV,
+)
+holds(0.5)
+watch = run("status")[1]["pid"]
+begun = time.monotonic()
+reader.kill()
+reader.wait()
+while alive(watch) and time.monotonic() - begun < 5:
+    time.sleep(0.01)
+took = time.monotonic() - begun
+check("the reader of the events is killed", took < 1 and released(), seconds=round(took, 3))
+
+# A plain watch belongs to its terminal, not to the program that started it.
+subprocess.run(["bash", "-c", '"$0" watch >/dev/null 2>&1 &', HEAR], env=ENV, check=True)
+holds(1)
+_, state = run("status")
+during = streams()
+run("stop")
+check(
+    "a plain watch in the background",
+    state["watching"] is True and len(during) == 1 and released(),
+    heldSeconds=state["availableSeconds"],
+)
+pid, terminal = pty.fork()
+if pid == 0:
+    os.execve(HEAR, [HEAR, "watch"], ENV)
+shown = b""
+while b"hear stop" not in shown:
+    shown += os.read(terminal, 4096)
+holds(0.5)
+during = streams()
+begun = time.monotonic()
+os.close(terminal)
+_, status = os.waitpid(pid, 0)
+took = time.monotonic() - begun
+check(
+    "closing the terminal of a plain watch",
+    os.waitstatus_to_exitcode(status) == 130 and took < 1 and len(during) == 1 and released() and not SOCKET.exists(),
+    seconds=round(took, 3),
+    exitStatus=os.waitstatus_to_exitcode(status),
+    shown=shown.decode().splitlines(),
 )
 
 # Death without any chance to clean up, then a new start in the same place.
