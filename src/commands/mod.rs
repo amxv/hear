@@ -1,9 +1,13 @@
 //! One module per group of commands.
 
+pub mod listen;
 pub mod media;
+pub mod monitor;
 pub mod record;
+pub mod stream;
 pub mod targets;
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use hear_core::{CancelToken, ErrorCode, HearError, Result};
@@ -19,6 +23,19 @@ pub fn absolute(path: &Path) -> Result<PathBuf> {
         );
     }
     Ok(path)
+}
+
+/// Standard output without the buffer and lock of [`std::io::stdout`], which a
+/// blocked write would hold until the reader goes away.
+pub fn stdout_file() -> Result<File> {
+    #[cfg(unix)]
+    let duplicate = std::os::fd::AsFd::as_fd(&std::io::stdout()).try_clone_to_owned();
+    #[cfg(windows)]
+    let duplicate =
+        std::os::windows::io::AsHandle::as_handle(&std::io::stdout()).try_clone_to_owned();
+    duplicate
+        .map(File::from)
+        .map_err(|error| HearError::io("Cannot open standard output", &error))
 }
 
 /// Ctrl-C, SIGTERM and SIGHUP cancel the command and remove staged files.

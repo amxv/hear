@@ -9,7 +9,7 @@ use std::fs;
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel, sync_channel};
 use std::time::Duration;
 
 use crate::cancel::CancelToken;
@@ -133,23 +133,28 @@ pub(super) struct Running {
 }
 
 impl Running {
-    pub(super) fn start(mut command: Command) -> Result<Running> {
-        let mut child = command.spawn().map_err(|error| {
-            let program = Path::new(command.get_program()).display().to_string();
-            HearError::new(
-                ErrorCode::MissingDependency,
-                format!("Cannot run {program}: {error}"),
-            )
-            .with_hint(INSTALL)
-        })?;
+    pub(super) fn start(command: Command) -> Result<Running> {
+        let mut child = spawn(command)?;
         let stdout = collect(child.stdout.take());
+        Ok(Running::new(child, stdout))
+    }
+
+    /// Starts a child whose output the caller takes in pieces as it arrives.
+    /// The pieces end when the output does.
+    pub(super) fn start_streaming(command: Command) -> Result<(Running, Receiver<Vec<u8>>)> {
+        let mut child = spawn(command)?;
+        let pieces = forward(child.stdout.take());
+        Ok((Running::new(child, channel().1), pieces))
+    }
+
+    fn new(mut child: Child, stdout: Receiver<Vec<u8>>) -> Running {
         let stderr = collect(child.stderr.take());
-        Ok(Running {
+        Running {
             child,
             stdout,
             stderr,
             done: false,
-        })
+        }
     }
 
     pub(super) fn take_stdin(&mut self) -> Option<ChildStdin> {
@@ -185,6 +190,57 @@ impl Drop for Running {
 /// Runs a command to its end.
 pub(super) fn run(command: Command, cancel: &CancelToken) -> Result<Finished> {
     Running::start(command)?.wait(cancel)
+}
+
+fn spawn(mut command: Command) -> Result<Child> {
+    command.spawn().map_err(|error| {
+        let program = Path::new(command.get_program()).display().to_string();
+        HearError::new(
+            ErrorCode::MissingDependency,
+            format!("Cannot run {program}: {error}"),
+        )
+        .with_hint(INSTALL)
+    })
+}
+
+/// Reads a stream on a thread and passes it on, a few pieces ahead.
+fn forward(stream: Option<impl Read + Send + 'static>) -> Receiver<Vec<u8>> {
+    let (sender, receiver) = sync_channel(4);
+    if let Some(mut stream) = stream {
+        std::thread::spawn(move || {
+            let mut buffer = vec![0; 1 << 16];
+            loop {
+                match stream.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(read) => {
+                        if sender.send(buffer[..read].to_vec()).is_err() {
+                            break;
+                        }
+                    }
+                    Err(error) if error.kind() == ErrorKind::Interrupted => {}
+                    Err(_) => break,
+                }
+            }
+        });
+    }
+    receiver
+}
+
+/// The next piece of a stream, or `None` at its end.
+pub(super) fn next_piece(
+    pieces: &Receiver<Vec<u8>>,
+    cancel: &CancelToken,
+) -> Result<Option<Vec<u8>>> {
+    loop {
+        if cancel.is_cancelled() {
+            return Err(HearError::new(ErrorCode::Interrupted, "Interrupted"));
+        }
+        match pieces.recv_timeout(POLL_INTERVAL) {
+            Ok(piece) => return Ok(Some(piece)),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Ok(None),
+        }
+    }
 }
 
 /// Reads a stream to its end on a thread and sends what was kept.

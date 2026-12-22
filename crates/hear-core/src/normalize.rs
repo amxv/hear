@@ -1,5 +1,5 @@
-//! The normalized PCM path: channel mapping, resampling to 48 kHz and
-//! quantization to PCM16.
+//! The normalized PCM path: channel mapping and resampling to 48 kHz, and
+//! quantization to PCM16 for files.
 //!
 //! Mono output averages every source channel. Stereo output keeps the first
 //! two channels, duplicating a mono source. Rates other than 48 kHz pass
@@ -16,7 +16,7 @@ use crate::error::{ErrorCode, HearError, Result};
 /// Input frames per resampler call.
 const RESAMPLE_CHUNK: usize = 1024;
 
-/// Converts source blocks into interleaved PCM16 at 48 kHz.
+/// Converts source blocks into interleaved samples at 48 kHz.
 pub struct Normalizer {
     in_channels: usize,
     out_channels: usize,
@@ -90,10 +90,10 @@ impl Normalizer {
         self.out_channels as u16
     }
 
-    /// Converts interleaved source frames, appending PCM16 frames to `out`.
+    /// Converts interleaved source frames, appending frames to `out`.
     /// Resampled output lags the input by less than one chunk until
     /// [`Normalizer::finish`] flushes it.
-    pub fn push(&mut self, samples: &[f32], out: &mut Vec<i16>) {
+    pub fn push(&mut self, samples: &[f32], out: &mut Vec<f32>) {
         self.mapped.clear();
         map_channels(
             samples,
@@ -102,7 +102,7 @@ impl Normalizer {
             &mut self.mapped,
         );
         match &mut self.resampling {
-            None => out.extend(self.mapped.iter().map(|&sample| quantize(sample))),
+            None => out.extend_from_slice(&self.mapped),
             Some(resampling) => {
                 resampling.input_frames += (self.mapped.len() / self.out_channels) as u64;
                 resampling.pending.extend_from_slice(&self.mapped);
@@ -113,7 +113,7 @@ impl Normalizer {
 
     /// Flushes buffered frames at the end of a finite source so the output
     /// holds `round(input_frames * 48000 / rate)` frames.
-    pub fn finish(&mut self, out: &mut Vec<i16>) {
+    pub fn finish(&mut self, out: &mut Vec<f32>) {
         if let Some(resampling) = &mut self.resampling {
             resampling.drain(self.out_channels, out, true);
         }
@@ -121,7 +121,7 @@ impl Normalizer {
 }
 
 impl Resampling {
-    fn drain(&mut self, channels: usize, out: &mut Vec<i16>, flush: bool) {
+    fn drain(&mut self, channels: usize, out: &mut Vec<f32>, flush: bool) {
         let expected = (self.input_frames as f64 * f64::from(OUTPUT_SAMPLE_RATE)
             / f64::from(self.in_rate))
         .round() as u64;
@@ -170,11 +170,7 @@ impl Resampling {
             if flush {
                 usable = usable.min((expected - self.emitted) as usize);
             }
-            out.extend(
-                self.output[skip * channels..(skip + usable) * channels]
-                    .iter()
-                    .map(|&sample| quantize(sample)),
-            );
+            out.extend_from_slice(&self.output[skip * channels..(skip + usable) * channels]);
             self.emitted += usable as u64;
             if flush && self.emitted >= expected {
                 break;
@@ -250,6 +246,7 @@ mod tests {
         normalizer.push(&input, &mut out);
         normalizer.finish(&mut out);
         let expected: Vec<i16> = (0..1000).map(|i| i as i16 - 500).collect();
+        let out: Vec<i16> = out.iter().map(|&sample| quantize(sample)).collect();
         assert_eq!(out, expected);
     }
 
@@ -274,7 +271,10 @@ mod tests {
             normalizer.finish(&mut out);
             assert_eq!(out.len(), 72_000, "rate {rate}");
             // Count zero crossings in the steady middle: 1 kHz gives 2000 per second.
-            let middle = &out[12_000..60_000];
+            let middle: Vec<i16> = out[12_000..60_000]
+                .iter()
+                .map(|&sample| quantize(sample))
+                .collect();
             let crossings = middle
                 .windows(2)
                 .filter(|pair| (pair[0] < 0) != (pair[1] < 0))

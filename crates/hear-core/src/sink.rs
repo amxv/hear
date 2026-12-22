@@ -114,6 +114,7 @@ impl Prepared {
             destination,
             channels,
             frames: 0,
+            start_frame: 0,
         })
     }
 }
@@ -136,9 +137,19 @@ pub struct Sink {
     destination: Destination,
     channels: u16,
     frames: u64,
+    start_frame: u64,
 }
 
 impl Sink {
+    /// Says that the first frame to be written is `frame` of the source, for a
+    /// recording that starts later than its source.
+    pub fn start_at(&mut self, frame: u64) {
+        self.start_frame = frame;
+        if let Output::Wav(writer) = &mut self.output {
+            writer.start_at(frame);
+        }
+    }
+
     /// Frames written so far.
     pub fn frames(&self) -> u64 {
         self.frames
@@ -182,7 +193,9 @@ impl Sink {
                         "Only named recordings are compressed",
                     ));
                 };
-                let clip = tools.facts.clip(&path, tools.format, destination, cancel)?;
+                let start = frames_to_seconds(self.start_frame, OUTPUT_SAMPLE_RATE);
+                let info = tools.facts.of(&path, tools.format, cancel)?;
+                let clip = info.into_clip(destination, start)?;
                 (vec![path], vec![clip])
             }
         };

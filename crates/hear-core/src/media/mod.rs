@@ -1,10 +1,11 @@
-//! File operations: describing, cutting and converting media, and compressed
-//! recording.
+//! File operations: describing, cutting, converting and decoding media, and
+//! compressed recording.
 //!
 //! FFmpeg and ffprobe, installed by the user, do the media work. Codec names
 //! and options appear only in [`format`]. Both programs may open local files
 //! only.
 
+mod decode;
 mod encoder;
 mod export;
 mod format;
@@ -23,6 +24,7 @@ use crate::cancel::CancelToken;
 use crate::error::{ErrorCode, HearError, Result};
 use crate::report::Clip;
 
+pub(crate) use decode::decode;
 pub(crate) use encoder::{Encoder, find as find_encoder};
 pub use export::{Exported, MAX_RANGES, Range, convert, cut};
 pub use format::{FORMATS, Format};
@@ -48,7 +50,7 @@ pub struct MediaInfo {
 
 impl MediaInfo {
     /// Describes a finished file as the clip that will be published at `path`.
-    fn into_clip(self, path: &Path, start_seconds: f64) -> Result<Clip> {
+    pub(crate) fn into_clip(self, path: &Path, start_seconds: f64) -> Result<Clip> {
         let seconds = self.seconds.ok_or_else(|| {
             HearError::new(
                 ErrorCode::Internal,
@@ -121,17 +123,6 @@ impl Facts {
             Some(ffprobe) if !format.is_wav() => probe::probe(ffprobe, file, cancel),
             _ => probe::wav(file),
         }
-    }
-
-    /// The clip for a finished recording that goes to `path`.
-    pub(crate) fn clip(
-        &self,
-        staged: &Path,
-        format: Format,
-        path: &Path,
-        cancel: &CancelToken,
-    ) -> Result<Clip> {
-        self.of(staged, format, cancel)?.into_clip(path, 0.0)
     }
 }
 

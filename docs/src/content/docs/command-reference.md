@@ -10,6 +10,7 @@ summary: Every command hear has today and what it prints.
 
 ```text
 hear record [OPTIONS] [DURATION] [OUTPUT]
+hear record [OPTIONS] --until-silence SECONDS [OUTPUT]
 ```
 
 `hear` alone is the same as `hear record 10`, and `hear 5` is the same as `hear record 5`.
@@ -23,11 +24,75 @@ hear record [OPTIONS] [DURATION] [OUTPUT]
 | `--app NAME` | Record only the application with this name. |
 | `--pid PID` | Record only this process and its children. |
 | `--json` | Print one JSON object when done. |
-| `--events` | Print a `ready` event, then `complete` or `error`. |
+| `--events` | Print a `ready` event first and `complete` or `error` last. |
+| `--until-silence SECONDS` | Start with a sound and stop after this much silence. |
+| `--timeout SECONDS` | With `--until-silence`, give up after this time. The default is 60. |
+| `--threshold-db DBFS` | With `--until-silence`, the level above which [sound](#sound-quiet-and-clipping) begins. The default is -50. |
 
 Without `OUTPUT`, recordings longer than 9 minutes (4.5 minutes in stereo) are split into consecutive files with no missing audio.
 
 An application can be chosen before it plays. The time until it does is silence in the file, and the recording ends on schedule. The name must match exactly one running application, in any letter case. If two match, the error lists their process IDs. When the application exits, the recording ends with `target_lost` and nothing is saved.
+
+With `--until-silence`, the file starts 250 ms before the sound, or at the beginning if there is less than that, and ends with the silence you asked for. The timeout covers all of it: if the silence is not complete by then, nothing is saved, and the error says whether and when sound began. Pauses shorter than the silence stay in the recording.
+
+## hear wait
+
+```text
+hear wait [--sound] [--timeout SECONDS] [--threshold-db DBFS] [--device ID | --app NAME | --pid PID] [--json | --events]
+```
+
+Waits until [sound](#sound-quiet-and-clipping) begins and prints when that was, in seconds since hear started listening. Nothing is saved. If no sound begins within the timeout, 60 seconds unless you choose another, the command fails with `timeout`.
+
+## hear assert
+
+```text
+hear assert --audible [--within SECONDS] [--threshold-db DBFS] [--device ID | --app NAME | --pid PID] [--json | --events]
+hear assert --no-clipping [--within SECONDS] [--device ID | --app NAME | --pid PID] [--json | --events]
+hear assert FILE --audible [--threshold-db DBFS] [--json]
+hear assert FILE --no-clipping [--json]
+```
+
+Tests one statement and prints the verdict with the measured levels. The exit status is 0 when it is true and 3 when it is false.
+
+Without `FILE`, hear listens to live sound until the answer is certain, for at most 5 seconds or the time of `--within`. With `FILE`, it tests the whole file, which needs FFmpeg.
+
+A verdict always rests on audio that was measured. If the source is lost, audio is missing or FFmpeg reports damage in the file, the command fails with status 1 instead.
+
+## hear monitor
+
+```text
+hear monitor [--threshold-db DBFS] [--device ID | --app NAME | --pid PID] [--json]
+```
+
+Prints the peak and RMS level of every channel until you press Ctrl-C or the program that reads the output closes it. Levels come at most four times per second. While nothing changes they are repeated only every 5 seconds.
+
+With `--json`, every line is an event: `ready` first, then `level`, `sound`, `quiet` and `loss`, and an `error` at the end. After lost audio the measurements start over, so `sound` or `quiet` is reported again. A reader that falls far behind misses the oldest levels and changes, never a loss.
+
+## hear stream
+
+```text
+hear stream [--format f32le] [--device ID | --app NAME | --pid PID]
+```
+
+Writes raw samples to a pipe for your own program: 48,000 Hz stereo as interleaved little-endian 32-bit floats, 8 bytes per frame, with no header. A mono source is on both channels. The first bytes arrive once hear is listening, and silence is sent as zeros.
+
+Closing the pipe ends hear with status 0. Raw samples cannot mark a gap, so lost audio ends the stream with an error, as does a reader that takes nothing for 5 seconds.
+
+This keeps the next second of sound as raw samples:
+
+```bash
+hear stream | head -c 384000 > second.f32
+```
+
+## Sound, quiet and clipping
+
+`wait`, `record --until-silence`, `monitor` and `assert` measure the original channels in steps of 20 ms, for live sound and files alike.
+
+- **Sound** begins when any channel is above the threshold for 40 ms. The threshold is an RMS level, -50 dBFS unless you set `--threshold-db`. Shorter clicks do not count.
+- **Quiet** is every channel 5 dB or more below the threshold. `monitor` and events report it after half a second.
+- **Clipping** is three samples in a row at digital full scale in one channel. It is a sign of distortion and does not find every kind: sound that was distorted first and turned down later passes.
+
+A level of `null` is digital silence.
 
 ## hear devices and hear apps
 
@@ -84,7 +149,7 @@ Recording to WAV needs no other program. Everything else needs FFmpeg, which com
 
 ## Machine output
 
-Successful commands print to stdout. Errors go to stderr, except with `--events`, where the last line on stdout is the error. Saved files are always in the `clips` list, in order. The [JSON Schema](https://github.com/amxv/hear/blob/main/schemas/hear-v1.schema.json) describes every field and error code.
+Successful commands print to stdout. Errors go to stderr, except with `--events` and `monitor --json`, where the last line on stdout is the error. Times in events are seconds since `ready`. Saved files are always in the `clips` list, in order. The [JSON Schema](https://github.com/amxv/hear/blob/main/schemas/hear-v1.schema.json) describes every field and error code.
 
 ## Exit statuses
 
@@ -93,4 +158,5 @@ Successful commands print to stdout. Errors go to stderr, except with `--events`
 | 0 | Success |
 | 1 | Failure |
 | 2 | Invalid arguments |
+| 3 | An assertion was tested and is false |
 | 130 | Interrupted. Nothing was saved. |

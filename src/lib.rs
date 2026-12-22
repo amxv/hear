@@ -10,10 +10,9 @@ pub mod text;
 use std::ffi::OsString;
 use std::process::ExitCode;
 
-use clap::Parser;
 use clap::error::ErrorKind;
 
-use cli::{Cli, Command};
+use cli::Command;
 use hear_core::ErrorCode;
 use output::Output;
 
@@ -23,7 +22,7 @@ use output::Output;
 /// completed negative assertion and 130 for an interrupt.
 pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
     let args = cli::expand_shorthand(args.into_iter().collect());
-    let cli = match Cli::try_parse_from(&args) {
+    let cli = match cli::parse(&args) {
         Ok(cli) => cli,
         Err(error) => return usage(&args, &error),
     };
@@ -32,6 +31,19 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
             let output = Output::new(args.format.json, args.format.events);
             finish(output, commands::record::run(&args, output))
         }
+        Command::Wait(args) => {
+            let output = Output::new(args.format.json, args.format.events);
+            finish(output, commands::listen::wait(&args, output))
+        }
+        Command::Assert(args) => {
+            let output = Output::new(args.format.json, args.format.events);
+            finish(output, commands::listen::assert(&args, output))
+        }
+        Command::Monitor(args) => {
+            let output = Output::new(false, args.json);
+            finish(output, commands::monitor::run(&args, output))
+        }
+        Command::Stream(args) => finish(Output::Human, commands::stream::run(&args)),
         Command::Devices(args) => {
             let output = Output::new(args.json, false);
             finish(output, commands::targets::devices(output))
@@ -61,12 +73,15 @@ pub enum Outcome {
     Success,
     /// An assertion was tested and is false. Its verdict is already printed.
     Negative,
+    /// The command failed and has already printed why.
+    Reported(ErrorCode),
 }
 
 fn finish(output: Output, result: hear_core::Result<Outcome>) -> ExitCode {
     match result {
         Ok(Outcome::Success) => ExitCode::SUCCESS,
         Ok(Outcome::Negative) => ExitCode::from(ErrorCode::NegativeVerdict.exit_status()),
+        Ok(Outcome::Reported(code)) => ExitCode::from(code.exit_status()),
         Err(error) => {
             output.failure(&error);
             ExitCode::from(error.exit_status())

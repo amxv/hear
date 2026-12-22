@@ -21,6 +21,10 @@ pub const MAX_RANGES: usize = 8;
 /// A WAV file counts its bytes in 32 bits.
 const MAX_WAV_BYTES: u64 = u32::MAX as u64;
 
+/// Audio that begins later than its file keeps its place. On other files this
+/// filter changes no sample.
+pub(super) const KEEP_TIME: &str = "aresample=async=1:first_pts=0";
+
 /// A part of a file, from `start` up to but not including `end`, in seconds.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Range {
@@ -86,7 +90,7 @@ pub fn convert(input: &Path, output: &Path, cancel: &CancelToken) -> Result<Expo
     export(input, &[whole], cancel)
 }
 
-struct Part<'a> {
+pub(super) struct Part<'a> {
     start: f64,
     /// `None` for everything after `start`.
     seconds: Option<f64>,
@@ -213,8 +217,7 @@ fn command(
         command.args(["-map_metadata:g", &format!("{index}:g")]);
         command.args(["-map_metadata:g", &format!("{index}:s:a:0")]);
         command.args(["-map_chapters", "-1"]);
-        // Audio that begins later than the file keeps its place.
-        command.args(["-af", "aresample=async=1:first_pts=0"]);
+        command.args(["-af", KEEP_TIME]);
         if let Some(seconds) = part.seconds {
             command.args(["-t", &micros(seconds)]);
         }
@@ -229,7 +232,12 @@ fn micros(seconds: f64) -> String {
 }
 
 /// Finds out why FFmpeg failed. Only failures pay for this extra look.
-fn explain(finished: &Finished, input: &Path, parts: &[Part], cancel: &CancelToken) -> HearError {
+pub(super) fn explain(
+    finished: &Finished,
+    input: &Path,
+    parts: &[Part],
+    cancel: &CancelToken,
+) -> HearError {
     if let Some(error) = environment_error(finished) {
         return error;
     }

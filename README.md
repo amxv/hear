@@ -7,12 +7,13 @@ hear                      # record the next 10 seconds, print the file path
 hear 5 --json             # record 5 seconds, print one JSON object
 hear 5 --app Music        # record only what one application plays
 hear record 30 take.mp3   # record 30 seconds to take.mp3
+hear wait --app Music     # wait until an application makes a sound
 hear cut mix.flac 1:05 1:12 hook.wav
 ```
 
 hear is being rebuilt as a native Rust program and has no release yet. Today it
-records outputs and applications, and cuts and converts files. Live tools and
-playback details come next.
+records outputs and applications, watches and tests live sound, and cuts and
+converts files. Recent history and playback details come next.
 
 ## Recording
 
@@ -45,6 +46,23 @@ hear 5 --pid 4217
 else. The application may be quiet when you start: the time until it plays is
 silence in the file. If it exits, the recording ends with `target_lost`.
 
+## Live sound
+
+```sh
+hear wait --timeout 60                    # until sound begins
+hear record --until-silence 3s            # one sound, however long it is
+hear assert --audible --within 5s         # exit status 0 if true, 3 if false
+hear assert take.wav --no-clipping
+hear monitor                              # levels while sound plays
+hear stream | my-analyzer                 # raw 48 kHz stereo f32le samples
+```
+
+Live sound and files are measured the same way: on the original channels, with a
+threshold you can set. A lost source or missing audio is an error and never
+counts as silence. The
+[command reference](docs/src/content/docs/command-reference.md) defines sound,
+quiet and clipping.
+
 ## Files
 
 ```sh
@@ -62,8 +80,8 @@ fails, none is saved.
 ## For scripts and agents
 
 `--json` prints one object on stdout, or one error on stderr. `--events` prints
-one JSON object per line on stdout: `ready` when the source is armed, then
-`complete` or `error`. Start playback after `ready` and it will be in the file,
+one JSON object per line on stdout: `ready` when the source is armed, and
+`complete` or `error` at the end. Start playback after `ready` and it will be in the file,
 with no fixed sleep.
 
 ```json
@@ -78,6 +96,7 @@ shapes are in [schemas/hear-v1.schema.json](schemas/hear-v1.schema.json).
 | 0 | Success |
 | 1 | Failure |
 | 2 | Invalid arguments |
+| 3 | An assertion was tested and is false |
 | 130 | Interrupted |
 
 ## Platform support

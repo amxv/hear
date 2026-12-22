@@ -49,6 +49,21 @@ hear 3 --events
 
 Wait for the line with `"event":"ready"`, make the sound, then read the file paths from the `complete` line.
 
+If you do not know how long the sound is, let silence end the recording:
+
+```bash
+hear record --until-silence 2s --events
+```
+
+## Check a sound
+
+```bash
+hear assert --audible --within 5s --app Game
+hear assert take.wav --no-clipping
+```
+
+The exit status is 0 if the statement is true and 3 if it is false. Any other status means hear could not tell.
+
 ## If it fails
 
 Every failure prints what went wrong and what to do next. The most common one is a recording of pure silence: check that something is playing on the default output and, on macOS, that your terminal may record system audio.

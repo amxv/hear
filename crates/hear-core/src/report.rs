@@ -56,7 +56,8 @@ pub struct CaptureReport {
     pub target: CaptureTarget,
     /// Format the source delivered before normalization.
     pub source: StreamFormat,
-    pub requested_seconds: f64,
+    /// The length asked for. `None` when silence ended the recording.
+    pub requested_seconds: Option<f64>,
     /// Recorded length: `frames` at 48 kHz.
     pub seconds: f64,
     /// Recorded frames across all clips.
@@ -65,4 +66,11 @@ pub struct CaptureReport {
     /// Frames the source reported lost. Recordings fail on any loss, so a
     /// published report always has zero.
     pub lost_frames: u64,
+    /// When the sound began that started a recording until silence, in seconds
+    /// since the source was armed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound_at_seconds: Option<f64>,
+    /// When the silence began that ended it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub silence_at_seconds: Option<f64>,
 }

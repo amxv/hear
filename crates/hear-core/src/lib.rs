@@ -1,25 +1,30 @@
 //! Reusable audio capture core for the `hear` CLI.
 //!
 //! The library owns capture target descriptions, the [`CaptureSession`]
-//! lifecycle, normalized PCM conversion, saving clips, atomic publication and
-//! file operations. It has no dependency on a terminal or argument parser, so
+//! lifecycle, normalized PCM conversion, live analysis and streaming, saving
+//! clips, atomic publication and file operations. It has no dependency on a terminal or argument parser, so
 //! other front ends can drive it directly. Only [`media`] starts other programs.
 //!
 //! Frame positions are counted in frames and converted to seconds only at the
 //! reporting boundary.
 
+pub mod analyze;
 pub mod block;
 pub mod cancel;
 pub mod catalog;
 pub mod error;
 pub mod levels;
+pub mod listen;
+pub mod live;
 pub mod media;
 pub mod normalize;
 pub mod publish;
+pub mod pump;
 pub mod record;
 pub mod report;
 pub mod session;
 pub mod sink;
+pub mod stream;
 pub mod target;
 pub mod time;
 pub mod writer;
@@ -29,12 +34,14 @@ mod native;
 #[cfg(feature = "replay")]
 pub mod replay;
 
+pub use analyze::Threshold;
 pub use block::{AudioBlock, SampleFormat, StreamFormat};
 pub use cancel::CancelToken;
 pub use catalog::{Application, Device};
 pub use error::{ErrorCode, HearError, Result};
+pub use live::Observer;
 pub use media::MediaInfo;
-pub use record::{RecordObserver, RecordRequest};
+pub use record::{Length, RecordRequest};
 pub use report::{CaptureReport, ChannelLevel, Clip, Levels};
 pub use session::{CaptureSession, SessionEvent};
 pub use sink::Destination;

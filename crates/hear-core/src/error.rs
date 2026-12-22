@@ -156,6 +156,8 @@ pub struct Details {
     pub candidates: Vec<Application>,
     /// How much a watch holds, when a snapshot asked for more.
     pub available_seconds: Option<f64>,
+    /// When a sound began, if a deadline passed only after that.
+    pub sound_at_seconds: Option<f64>,
 }
 
 impl Deref for HearError {
@@ -177,6 +179,7 @@ impl HearError {
             target: None,
             candidates: Vec::new(),
             available_seconds: None,
+            sound_at_seconds: None,
         }))
     }
 
@@ -220,6 +223,11 @@ impl HearError {
 
     pub fn with_available_seconds(mut self, seconds: f64) -> Self {
         self.0.available_seconds = Some(seconds);
+        self
+    }
+
+    pub fn with_sound_at(mut self, seconds: f64) -> Self {
+        self.0.sound_at_seconds = Some(seconds);
         self
     }
 

@@ -14,13 +14,20 @@ where things live, the contracts to preserve and how to verify a change.
     `reader.rs` are shared, and `linux.rs`, `macos.rs` and `windows.rs` hold what
     is particular to one system.
   - `replay.rs`: the deterministic source for tests, behind the `replay` feature.
-  - `normalize.rs`, `levels.rs`, `record.rs`: source frames to 48 kHz PCM16,
-    measurements and the recorder.
+  - `live.rs`: what live operations share: their observer, deadlines and how a
+    loss, failure or cancellation ends them.
+  - `levels.rs`, `analyze.rs`: level measurement, and the only definition of sound,
+    quiet and clipping. Files and live audio both go through `Analyzer`.
+  - `normalize.rs`, `record.rs`: source frames to 48 kHz, and recording a fixed
+    length or until silence.
+  - `listen.rs`: waiting, assertions and monitoring.
+  - `stream.rs`, `pump.rs`: raw samples, and the bounded writer between hear and a
+    pipe.
   - `sink.rs`, `writer.rs`, `publish.rs`: saving PCM as WAV files or through an
     encoder, and safe publication. Every command that saves captured audio uses
     `Destination` and `Sink`.
-  - `media/`: `info`, `cut`, `convert` and compressed recording. Codec options are
-    in `format.rs` only, and only this module starts other programs.
+  - `media/`: `info`, `cut`, `convert`, decoding and compressed recording. Codec
+    options are in `format.rs` only, and only this module starts other programs.
 - `src/`: the `hear` command. `cli.rs` parses, `commands/` adapts, `events.rs`
   defines the shapes of live commands, `text.rs` words the text for people and
   `output.rs` prints every byte.
@@ -50,6 +57,11 @@ where things live, the contracts to preserve and how to verify a change.
   reaches only as far as the target and the audio service were confirmed alive.
   Silence therefore always means "played nothing". A target that is gone is
   `target_lost`, and one that cannot be confirmed runs into the time limit.
+- An assertion has a verdict only if every frame it covers was measured. Lost
+  audio, a lost target and a damaged file are errors, never a verdict.
+- A command without an end writes through `Pump`, so a blocked reader cannot hold
+  up capture or Ctrl-C. A stream that would lose audio ends with an error. A
+  monitor drops old levels instead, and never a loss.
 - An application is one process and its children, pinned by process ID and start
   time. A name must match exactly one running application.
 - A recording is complete or it does not exist. Files are staged privately and
@@ -94,6 +106,11 @@ where things live, the contracts to preserve and how to verify a change.
 - Automatic files hold 540 s in mono or 270 s in stereo, which keeps each under
   the 50 MiB limit of the model listener.
 - `unsafe_code` is forbidden in both packages.
+- A closed pipe ends `stream` and `monitor` with success, because closing it is how
+  a reader says it has enough. `monitor` repeats unchanged levels every 5 s, since
+  only a write finds out that the reader is gone.
+- File assertions decode through FFmpeg into AU, whose header states the rate and
+  channels, so no ffprobe is needed.
 
 ## Checking a change
 

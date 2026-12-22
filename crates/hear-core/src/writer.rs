@@ -46,7 +46,8 @@ pub struct ClipWriter {
     max_frames: Option<u64>,
     current: Option<OpenClip>,
     done: Vec<StagedClip>,
-    total_frames: u64,
+    /// Position of the next frame in the source timeline.
+    position: u64,
 }
 
 impl ClipWriter {
@@ -56,8 +57,13 @@ impl ClipWriter {
             max_frames: max_frames.filter(|&frames| frames > 0),
             current: None,
             done: Vec::new(),
-            total_frames: 0,
+            position: 0,
         }
+    }
+
+    /// Places the first frame at `frame` in the source timeline.
+    pub fn start_at(&mut self, frame: u64) {
+        self.position = frame;
     }
 
     /// Appends interleaved frames, creating files in `staging`. `samples.len()`
@@ -85,7 +91,7 @@ impl ClipWriter {
                 .flush()
                 .map_err(|error| wav_error(&clip.path, error))?;
             clip.frames += room as u64;
-            self.total_frames += room as u64;
+            self.position += room as u64;
             rest = later;
             if self.max_frames == Some(clip.frames) {
                 self.close_current()?;
@@ -115,7 +121,7 @@ impl ClipWriter {
             writer,
             path,
             frames: 0,
-            start_frame: self.total_frames,
+            start_frame: self.position,
         });
         Ok(())
     }

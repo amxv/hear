@@ -38,6 +38,7 @@ check-targets:
 linux-smoke: build-release
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_smoke.py "$PWD/target/release/hear"
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_targets.py "$PWD/target/release/hear"
+    scripts/test-host/linux-session.sh python3 scripts/test-host/linux_live.py "$PWD/target/release/hear"
 
 # Cross-compile a macOS binary for testing on a Mac. See the script for its setup.
 build-macos *args:

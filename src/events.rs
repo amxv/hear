@@ -10,9 +10,10 @@
 
 use std::path::PathBuf;
 
+use hear_core::live::LevelReading;
 use hear_core::{
     Application, CaptureTarget, ChannelLevel, ErrorCode, HearError, OUTPUT_SAMPLE_RATE,
-    RecordRequest, StreamFormat,
+    StreamFormat,
 };
 use serde::Serialize;
 
@@ -97,6 +98,7 @@ pub struct Detection<'a> {
     pub at_seconds: f64,
     /// How long the command listened.
     pub seconds: f64,
+    /// Levels of the beginning of the sound.
     pub channels: &'a [ChannelLevel],
 }
 
@@ -119,6 +121,7 @@ pub struct Verdict<'a> {
     pub at_seconds: Option<f64>,
     /// How much was observed.
     pub seconds: f64,
+    /// Levels of everything observed.
     pub channels: &'a [ChannelLevel],
     /// The live source, when the assertion had one.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -145,6 +148,8 @@ pub struct Failure<'a> {
     candidates: &'a [Application],
     #[serde(skip_serializing_if = "Option::is_none")]
     available_seconds: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sound_at_seconds: Option<f64>,
 }
 
 impl<'a> From<&'a HearError> for Failure<'a> {
@@ -158,27 +163,44 @@ impl<'a> From<&'a HearError> for Failure<'a> {
             target: error.target.as_ref(),
             candidates: &error.candidates,
             available_seconds: error.available_seconds,
+            sound_at_seconds: error.sound_at_seconds,
         }
     }
 }
 
 impl<'a> Ready<'a> {
-    /// A fixed recording.
-    pub fn recording(
-        target: &'a CaptureTarget,
-        source: StreamFormat,
-        request: &RecordRequest,
-    ) -> Self {
+    /// A command without limits.
+    pub fn new(target: &'a CaptureTarget, source: StreamFormat) -> Self {
         Ready {
             target,
             source,
-            output: Some(OutputFormat {
-                sample_rate: OUTPUT_SAMPLE_RATE,
-                channels: request.channels,
-            }),
-            requested_seconds: Some(request.seconds),
+            output: None,
+            requested_seconds: None,
             timeout_seconds: None,
             buffer_seconds: None,
+        }
+    }
+
+    /// A command that saves 48 kHz PCM.
+    pub fn saving(target: &'a CaptureTarget, source: StreamFormat, channels: u16) -> Self {
+        Ready {
+            output: Some(OutputFormat {
+                sample_rate: OUTPUT_SAMPLE_RATE,
+                channels,
+            }),
+            ..Ready::new(target, source)
+        }
+    }
+}
+
+impl<'a> From<&'a LevelReading> for Level<'a> {
+    fn from(reading: &'a LevelReading) -> Self {
+        Level {
+            at_seconds: reading.at_seconds,
+            seconds: reading.seconds,
+            channels: &reading.channels,
+            audible: reading.audible,
+            clipping: reading.clipping,
         }
     }
 }

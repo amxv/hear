@@ -47,6 +47,40 @@ impl LevelMeter {
         }
     }
 
+    /// A meter for the same channels that has measured nothing.
+    pub fn empty(&self) -> LevelMeter {
+        LevelMeter::new(self.peak.len() as u16)
+    }
+
+    /// Adds what another meter measured on the same channels.
+    pub fn merge(&mut self, other: &LevelMeter) {
+        for (peak, &more) in self.peak.iter_mut().zip(&other.peak) {
+            *peak = peak.max(more);
+        }
+        for (sum, &more) in self.sum_squares.iter_mut().zip(&other.sum_squares) {
+            *sum += more;
+        }
+        self.mix_sum_squares += other.mix_sum_squares;
+        self.frames += other.frames;
+    }
+
+    /// Frames measured so far.
+    pub fn frames(&self) -> u64 {
+        self.frames
+    }
+
+    /// Whether the RMS of any channel is above `amplitude`.
+    pub fn any_above(&self, amplitude: f64) -> bool {
+        let limit = amplitude * amplitude * self.frames as f64;
+        self.sum_squares.iter().any(|&sum| sum > limit)
+    }
+
+    /// Whether the RMS of every channel is below `amplitude`.
+    pub fn all_below(&self, amplitude: f64) -> bool {
+        let limit = amplitude * amplitude * self.frames as f64;
+        self.sum_squares.iter().all(|&sum| sum < limit)
+    }
+
     pub fn report(&self) -> Levels {
         let frames = self.frames.max(1) as f64;
         let channels: Vec<ChannelLevel> = self
@@ -76,7 +110,8 @@ impl LevelMeter {
 /// Converts a linear amplitude to dBFS, rounded to 0.01 dB; `None` at zero.
 pub fn dbfs(amplitude: f64) -> Option<f64> {
     if amplitude > 0.0 && amplitude.is_finite() {
-        Some((20.0 * amplitude.log10() * 100.0).round() / 100.0)
+        // Adding zero turns -0.0, just below full scale, into 0.0.
+        Some((20.0 * amplitude.log10() * 100.0).round() / 100.0 + 0.0)
     } else {
         None
     }

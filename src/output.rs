@@ -49,12 +49,13 @@ impl Output {
         }
     }
 
-    /// The form requested by arguments that failed to parse.
+    /// The form requested by arguments that failed to parse. The JSON of
+    /// `monitor` is a stream of events.
     pub fn from_raw_args(args: &[OsString]) -> Self {
-        Output::new(
-            crate::cli::has_flag(args, "--json"),
-            crate::cli::has_flag(args, "--events"),
-        )
+        let json = crate::cli::has_flag(args, "--json");
+        let monitor = args.get(1).is_some_and(|command| command == "monitor");
+        let events = crate::cli::has_flag(args, "--events") || (json && monitor);
+        Output::new(json, events)
     }
 
     /// Prints an event if the caller asked for them.
@@ -86,19 +87,15 @@ impl Output {
 
     /// Prints a failure. Nothing more can be done if this fails too.
     pub fn failure(self, error: &HearError) {
-        let failure = Failure::from(error);
         match self {
             Output::Events => {
-                let printed = print_line(&Terminal {
-                    event: "error",
-                    body: &failure,
-                });
+                let printed = error_event(error).and_then(|line| write_stdout(&line));
                 if printed.is_err() {
                     let _ = writeln!(io::stderr(), "hear: {error}");
                 }
             }
             Output::Json => {
-                if let Ok(line) = json_line(&failure) {
+                if let Ok(line) = json_line(&Failure::from(error)) {
                     let _ = io::stderr().write_all(&line);
                 }
             }
@@ -107,6 +104,14 @@ impl Output {
             }
         }
     }
+}
+
+/// The line that ends a stream of events after a failure.
+pub fn error_event(error: &HearError) -> Result<Vec<u8>> {
+    json_line(&Terminal {
+        event: "error",
+        body: &Failure::from(error),
+    })
 }
 
 /// One JSON object with the schema version, ended by a newline.

@@ -2,8 +2,11 @@
 
 use std::collections::BTreeMap;
 
+use hear_core::live::LevelReading;
 use hear_core::media::Exported;
-use hear_core::{Application, CaptureReport, Clip, Device, HearError, MediaInfo};
+use hear_core::{Application, CaptureReport, ChannelLevel, Clip, Device, HearError, MediaInfo};
+
+use crate::events::{Assertion, Detection, Verdict};
 
 pub fn recording(report: &CaptureReport) -> String {
     let mut text = paths(&report.clips);
@@ -15,15 +18,7 @@ pub fn recording(report: &CaptureReport) -> String {
     if let Some(clip) = report.clips.first() {
         summary.push(sound(clip.sample_rate, clip.channels, &clip.codec));
     }
-    let peak = report
-        .levels
-        .channels
-        .iter()
-        .filter_map(|channel| channel.peak_dbfs)
-        .reduce(f64::max);
-    if let Some(peak) = peak {
-        summary.push(format!("peak {peak:.1} dBFS"));
-    }
+    summary.push(peak(&report.levels.channels));
     line(&mut text, &summary.join(" · "));
     if report.levels.mono_cancellation && report.clips.iter().all(|clip| clip.channels == 1) {
         line(
@@ -71,6 +66,49 @@ pub fn info(info: &MediaInfo) -> String {
     line(&mut text, &summary.join(" · "));
     text.push_str(&title(&info.tags));
     text
+}
+
+pub fn detection(found: &Detection) -> String {
+    format!(
+        "Sound began at {:.3} s · {}\n",
+        found.at_seconds,
+        peak(found.channels)
+    )
+}
+
+pub fn verdict(verdict: &Verdict) -> String {
+    let found = match (verdict.assertion, verdict.at_seconds) {
+        (Assertion::Audible, Some(at)) => format!("sound at {at:.3} s"),
+        (Assertion::Audible, None) => format!("no sound in {:.3} s", verdict.seconds),
+        (Assertion::NoClipping, Some(at)) => format!("clipping at {at:.3} s"),
+        (Assertion::NoClipping, None) => format!("no clipping in {:.3} s", verdict.seconds),
+    };
+    let result = if verdict.passed { "passed" } else { "failed" };
+    format!("{result}: {found} · {}\n", peak(verdict.channels))
+}
+
+/// One line per reading: the peak and RMS level of every channel.
+pub fn level(reading: &LevelReading) -> String {
+    let db = |level: Option<f64>| {
+        level.map_or_else(|| format!("{:>6}", "-"), |level| format!("{level:6.1}"))
+    };
+    let mut text = format!("{:9.2} s", reading.at_seconds);
+    for channel in &reading.channels {
+        text.push_str(&format!(
+            "   {} peak {} rms",
+            db(channel.peak_dbfs),
+            db(channel.rms_dbfs)
+        ));
+    }
+    if reading.clipping {
+        text.push_str("   clipping");
+    }
+    text.push('\n');
+    text
+}
+
+pub fn moment(at_seconds: f64, what: &str) -> String {
+    format!("{at_seconds:9.2} s   {what}\n")
 }
 
 pub fn devices(devices: &[Device]) -> String {
@@ -151,6 +189,17 @@ fn title(tags: &BTreeMap<String, String>) -> String {
     } else {
         format!("{}\n", parts.join(" · "))
     }
+}
+
+fn peak(channels: &[ChannelLevel]) -> String {
+    channels
+        .iter()
+        .filter_map(|channel| channel.peak_dbfs)
+        .reduce(f64::max)
+        .map_or_else(
+            || "digital silence".to_owned(),
+            |peak| format!("peak {peak:.1} dBFS"),
+        )
 }
 
 fn sound(sample_rate: u32, channels: u16, codec: &str) -> String {

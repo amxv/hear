@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/amxv/hear/schemas/hear-v1.schema.json",
   "title": "hear machine output, version 1",
-  "description": "Every JSON object hear prints. A --json command prints one result on stdout or one error on stderr: report for a recording, clips for cut and convert, media for info, devices, apps, detection for wait and verdict for assert. A command with --events prints one event per line on stdout and ends with a complete event, which carries its result, or an error event. Version 1 may gain optional fields.",
+  "description": "Every JSON object hear prints. A --json command prints one result on stdout or one error on stderr: report for a recording, clips for cut and convert, media for info, devices, apps, detection for wait and verdict for assert. A command with --events, and monitor --json, prints one event per line on stdout and ends with a complete event, which carries its result, or an error event. Version 1 may gain optional fields.",
   "anyOf": [
     {
       "$ref": "#/$defs/report"
@@ -238,7 +238,11 @@
           "$ref": "#/$defs/source"
         },
         "requestedSeconds": {
-          "type": "number"
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Null when silence ended the recording."
         },
         "seconds": {
           "type": "number",
@@ -254,6 +258,14 @@
         "lostFrames": {
           "type": "integer",
           "minimum": 0
+        },
+        "soundAtSeconds": {
+          "$ref": "#/$defs/moment",
+          "description": "When the sound began that started a recording until silence."
+        },
+        "silenceAtSeconds": {
+          "$ref": "#/$defs/moment",
+          "description": "When the silence began that ended it."
         }
       }
     },
@@ -330,6 +342,10 @@
           "type": "number",
           "minimum": 0,
           "description": "How much history a watch holds, when more was asked for."
+        },
+        "soundAtSeconds": {
+          "$ref": "#/$defs/moment",
+          "description": "When the sound began, if a timeout passed only after that."
         }
       }
     },
@@ -728,7 +744,8 @@
           "description": "How long the command listened."
         },
         "channels": {
-          "$ref": "#/$defs/channels"
+          "$ref": "#/$defs/channels",
+          "description": "Levels of the beginning of the sound."
         }
       }
     },
@@ -766,7 +783,8 @@
           "description": "How much was observed."
         },
         "channels": {
-          "$ref": "#/$defs/channels"
+          "$ref": "#/$defs/channels",
+          "description": "Levels of everything observed."
         },
         "target": {
           "$ref": "#/$defs/target"
@@ -834,7 +852,7 @@
     },
     "quietEvent": {
       "type": "object",
-      "description": "Every channel became quiet.",
+      "description": "Every channel has been quiet for half a second, from this moment on.",
       "required": [
         "schemaVersion",
         "event",
@@ -855,7 +873,7 @@
     },
     "levelEvent": {
       "type": "object",
-      "description": "Levels measured over a period.",
+      "description": "Levels measured over a period. Left out while they stay the same, for up to 5 seconds.",
       "required": [
         "schemaVersion",
         "event",
