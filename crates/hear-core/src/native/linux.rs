@@ -140,8 +140,8 @@ pub(super) fn idle_check(alive: Alive, process: Option<u32>) -> Check {
     })
 }
 
-/// Whether a process or one of its children plays now.
-fn plays(root: u32) -> Result<bool> {
+/// Whether a process or one of its children plays now, even if only silence.
+pub(super) fn plays(root: u32) -> Result<bool> {
     let parent = |pid| process(pid).map(|process| process.parent);
     Ok(playing()?.iter().any(|&pid| descends(pid, root, parent)))
 }

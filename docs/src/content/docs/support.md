@@ -58,6 +58,22 @@ What `hear now` was tried with:
 | Linux | mpv, and simulated players with Spotify's metadata | Spotify itself, browsers, players in Flatpak |
 | Windows | Simulated players on Windows Server 2025 | Every real player, a refusal |
 
+## What live commands use
+
+Measured once for each command on one Mac and one Linux machine, over 20 seconds each. The two differ too much to compare them with each other.
+
+| While `wait`, `record`, `monitor`, `stream` or `watch` runs on | MacBook Air, macOS 27.2 | Virtual machine with 4 processors, Ubuntu 24.04 |
+|---|---|---|
+| An application that plays | 0.6 to 0.8 % of one processor core | 1.7 to 1.8 % |
+| An application that is quiet | 1.2 to 1.4 % | 3.3 to 3.4 % |
+| An application that sends silence, as many paused players do | 2.0 to 2.2 % | Not measured |
+| An application that has not used audio since it was opened | 3.5 to 4.2 % | Not measured |
+| An output | Not measured for long | 0.9 to 1.0 % |
+
+They use 5 to 13 MB of memory. A watch adds 11 MB for each minute it keeps, and in a run of 30 minutes on each system that did not grow. They start no other program, and only `record` writes to disk. When none of them runs, nothing of hear is running.
+
+If the machine itself stalls for about a tenth of a second or longer, as an overloaded virtual machine does, sound can be lost. hear then reports the loss and never passes it off as silence.
+
 ## Limits on every system
 
 - A recording stays on the output that it started with. If a player moves to another one, for example because you plug in headphones, the recording goes on and that player is missing from it. On a Mac, recording one application ends with an error instead.
@@ -76,6 +92,8 @@ What `hear now` was tried with:
 - hear needs glibc 2.34 and, to record, PipeWire 0.3.65 with a session manager such as WirePlumber. Ubuntu 22.10, Debian 12 and later have them. PipeWire is looked for only when you record, so everything else also works on Ubuntu 22.04. Other session managers are unverified, and a PulseAudio server without PipeWire is not supported.
 - One application in Flatpak, or in another sandbox with its own process IDs, cannot be recorded alone. hear says so. Record the output instead. This was tested with an imitated sandbox.
 - On an output with more than two channels, recording one application takes only its front left and right channels. Recording the output takes all of them.
+- An application that opened its stream but never started it, such as a player that was opened paused, cannot be told from one that plays where hear cannot listen. A recording of it fails unless it begins to play within half a second. Once it has played, it can be paused for as long as you like.
+- An application that opens a new stream can lose the first few milliseconds of it, fewer than 10 in our tests.
 - hear trusts the process ID that an application reports to PipeWire. A program that reports a false one is recorded as the other.
 - A patchbay such as Helvum can link more sources to a running recording.
 - Before PipeWire 0.3.76, a mute or volume set on hear in a mixer also applies to later recordings.

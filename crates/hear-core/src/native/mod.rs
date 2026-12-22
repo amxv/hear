@@ -53,7 +53,11 @@ const CLEANUP_TIMEOUT: Duration = Duration::from_secs(2);
 /// Longest wait for the first audio of an output, which PipeWire delivers all the
 /// time.
 #[cfg(target_os = "linux")]
-const FIRST_AUDIO_LIMIT: Duration = Duration::from_secs(2);
+const OUTPUT_LIMIT: Duration = Duration::from_secs(2);
+/// The same for an application that plays. One that opened a stream and never
+/// started it also counts as playing, and must not wait for long.
+#[cfg(target_os = "linux")]
+const APPLICATION_LIMIT: Duration = Duration::from_millis(500);
 
 /// Call first in `main`. On Linux this starts the program again.
 pub(crate) fn prepare_process() {
@@ -179,7 +183,8 @@ fn open_now(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
     let (sender, receiver) = sync_channel(QUEUED_BLOCKS);
     let stop = Arc::new(AtomicBool::new(false));
     let frames = (format.sample_rate * BLOCK_MILLIS / 1000).max(1) as usize;
-    let source = Library {
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+    let mut source = Library {
         manager,
         bytes: vec![0; frames * native.bytes_per_frame()],
         frames,
@@ -191,8 +196,14 @@ fn open_now(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
         #[cfg(target_os = "linux")]
         guard: platform::Guard::new(target.pid, format.sample_rate)?,
     };
+    #[cfg(target_os = "linux")]
+    let start =
+        await_audio(&mut source, target.pid).map_err(|error| error.with_target(target.clone()))?;
+    #[cfg(not(target_os = "linux"))]
+    let start = reader::Start::Unknown;
     let reader = Reader {
         source,
+        start,
         doubt_zeros: cfg!(target_os = "macos"),
         format,
         queue: Queue::new(sender),
@@ -209,20 +220,44 @@ fn open_now(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
             reader.run();
         })
         .map_err(|error| HearError::io("Cannot start the capture thread", &error))?;
-    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
-    let mut session = NativeSession {
+    Ok(Box::new(NativeSession {
         target,
         format,
         receiver,
-        first: None,
         stop,
         thread: Some(thread),
+    }))
+}
+
+/// Waits until a source that plays really delivers audio, so that a session is
+/// armed when it opens. PipeWire links a running stream only after a moment, and a
+/// sound that began before that would be missed.
+#[cfg(target_os = "linux")]
+fn await_audio(source: &mut Library, process: Option<u32>) -> Result<reader::Start> {
+    let limit = match process {
+        None => OUTPUT_LIMIT,
+        Some(pid) if platform::plays(pid)? => APPLICATION_LIMIT,
+        Some(_) => return Ok(reader::Start::Idle),
     };
-    #[cfg(target_os = "linux")]
-    if session.target.pid.is_none() {
-        session.await_audio()?;
+    let deadline = Instant::now() + limit;
+    let mut samples = Vec::new();
+    while Instant::now() < deadline {
+        let read = source.read(&mut samples);
+        if let Some(error) = read.end {
+            return Err(error);
+        }
+        if !samples.is_empty() {
+            return Ok(reader::Start::Playing(samples, read));
+        }
     }
-    Ok(Box::new(session))
+    if process.is_some() {
+        return Ok(reader::Start::Idle);
+    }
+    Err(HearError::new(
+        ErrorCode::NoFrames,
+        "The output delivers no audio, not even silence",
+    )
+    .with_hint("Check that the session manager of PipeWire, such as WirePlumber, is running."))
 }
 
 fn request(target: capture::CaptureTarget) -> Result<CaptureRequest> {
@@ -530,33 +565,8 @@ struct NativeSession {
     target: CaptureTarget,
     format: StreamFormat,
     receiver: Receiver<Message>,
-    /// The first message, when opening waited for it.
-    first: Option<Message>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
-}
-
-#[cfg(target_os = "linux")]
-impl NativeSession {
-    /// Waits until audio really arrives, so that a session is armed when it
-    /// opens.
-    fn await_audio(&mut self) -> Result<()> {
-        match self.receiver.recv_timeout(FIRST_AUDIO_LIMIT) {
-            Ok(Message::Failed(error)) => Err(error.with_target(self.target.clone())),
-            Ok(message) => {
-                self.first = Some(message);
-                Ok(())
-            }
-            Err(_) => Err(HearError::new(
-                ErrorCode::NoFrames,
-                "The output delivers no audio, not even silence",
-            )
-            .with_hint(
-                "Check that the session manager of PipeWire, such as WirePlumber, is running.",
-            )
-            .with_target(self.target.clone())),
-        }
-    }
 }
 
 impl CaptureSession for NativeSession {
@@ -570,11 +580,7 @@ impl CaptureSession for NativeSession {
 
     fn next_event(&mut self, deadline: Instant) -> SessionEvent {
         let wait = deadline.saturating_duration_since(Instant::now());
-        let message = match self.first.take() {
-            Some(message) => Ok(message),
-            None => self.receiver.recv_timeout(wait),
-        };
-        match message {
+        match self.receiver.recv_timeout(wait) {
             Ok(Message::Block(block)) => SessionEvent::Block(block),
             Ok(Message::Loss { at_frame, frames }) => SessionEvent::Loss { at_frame, frames },
             Ok(Message::Failed(error)) => SessionEvent::Failed(error),
@@ -691,7 +697,6 @@ mod tests {
                 sample_format: SampleFormat::F32,
             },
             receiver,
-            first: None,
             stop: Arc::default(),
             thread: None,
         };

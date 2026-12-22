@@ -6,13 +6,16 @@ usage: linux-session.sh python3 linux_targets.py /absolute/path/to/hear [OUTPUT_
 Prints one JSON line per check and exits 1 if any check fails.
 """
 
+import array
 import os
 import pathlib
+import random
 import resource
 import shutil
 import signal
 import subprocess
 import time
+import wave
 
 import audio
 from harness import OUT, check, done, finish, run, start
@@ -138,6 +141,47 @@ check(
     result=last if last["event"] == "error" else None,
 )
 
+# Whoever plays on ready loses nothing of the sound, whether the application has a
+# stream open already or starts one now. Every few samples of noise are unique.
+noise = random.Random(3)
+sound = array.array("h", (noise.randint(-8000, 8000) for _ in range(audio.RATE // 2))).tobytes()
+(OUT / "noise.pcm").write_bytes(sound)
+streamer = OUT / "streaming-app"
+shutil.copy(shutil.which("pacat"), streamer)
+stream = f"{streamer} --device=hear_test --rate=48000 --channels=1 --format=s16le --latency-msec=20"
+for name, command, trigger in (
+    ("an open stream", stream.split(), sound),
+    ("a new stream", ["bash", "-c", f"read; {stream} <{OUT / 'noise.pcm'}; sleep 30"], b"\n"),
+):
+    missing, results = [], []
+    for trial in range(6):
+        player = subprocess.Popen(command, stdin=subprocess.PIPE)
+        time.sleep(0.5)
+        path = OUT / f"start-{trial}.wav"
+        path.unlink(missing_ok=True)
+        child, _ = start("record", "1", str(path), "--pid", str(player.pid), "--events")
+        player.stdin.write(trigger)
+        player.stdin.flush()
+        last, _ = finish(child)
+        subprocess.run(["pkill", "-P", str(player.pid)])
+        stop(player)
+        if last["event"] != "complete":
+            results.append(last)
+            continue
+        with wave.open(str(path)) as reader:
+            data = reader.readframes(reader.getnframes())
+        begin = next(at for at in range(0, len(data), 2) if data[at : at + 2] != b"\0\0")
+        at = sound.find(data[begin + 2000 : begin + 2040])
+        missing.append((at - 2000) // 2 if at >= 0 else None)
+    # PipeWire may run a new stream for a cycle or two before anyone can link it.
+    allowed = 480 if name == "a new stream" else 0
+    check(
+        f"the start of a sound that begins on ready, from {name}",
+        not results and all(frames is not None and frames <= allowed for frames in missing),
+        missingFrames=missing,
+        errors=results,
+    )
+
 player = subprocess.Popen(["sleep", "60"])
 before = resource.getrusage(resource.RUSAGE_CHILDREN)
 begun = time.monotonic()
@@ -147,7 +191,7 @@ after = resource.getrusage(resource.RUSAGE_CHILDREN)
 cpu = after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime
 check(
     "an application that never plays is silence, on schedule",
-    status == 1 and error["code"] == "silence" and abs(elapsed - 7) < 0.8,
+    status == 1 and error["code"] == "silence" and 0 <= elapsed - 7 < 1.3,
     error=error,
     wallSeconds=round(elapsed, 3),
     cpuSeconds=round(cpu, 3),

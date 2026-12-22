@@ -93,8 +93,23 @@ impl Doubt {
     }
 }
 
+/// How a source was found when the session opened.
+pub(super) enum Start {
+    /// Not looked at. Audio that arrives soon is frame zero.
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    Unknown,
+    /// It delivered these samples, which are frame zero.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Playing(Vec<f32>, Read),
+    /// It delivered nothing, so the time until its first audio is silence, however
+    /// short.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Idle,
+}
+
 pub(super) struct Reader<S> {
     pub source: S,
+    pub start: Start,
     /// Digital silence says nothing about the source, which may be gone. It is
     /// held back until a check that began after it arrived confirms the target.
     pub doubt_zeros: bool,
@@ -108,11 +123,22 @@ impl<S: Source> Reader<S> {
     pub(super) fn run(mut self) {
         let mut idle = Idle::new(self.format.sample_rate, Arc::clone(&self.check));
         let mut samples = Vec::new();
+        let mut first = None;
+        match self.start {
+            Start::Unknown => {}
+            Start::Playing(audio, read) => {
+                samples = audio;
+                first = Some(read);
+            }
+            Start::Idle => idle.idle = true,
+        }
         // Frames of digital silence held back.
         let mut held = 0;
         while !self.stop.load(Ordering::Acquire) {
-            samples.clear();
-            let read = self.source.read(&mut samples);
+            let read = first.take().unwrap_or_else(|| {
+                samples.clear();
+                self.source.read(&mut samples)
+            });
             let frames = samples.len() as u64 / u64::from(self.format.channels);
             let position = self.queue.position + held;
             let doubtful = self.doubt_zeros && samples.iter().all(|&sample| sample == 0.0);
@@ -551,10 +577,21 @@ mod tests {
         millis: u64,
         check: Check,
     ) -> Vec<Message> {
+        run_from(Start::Unknown, doubt_zeros, source, millis, check)
+    }
+
+    fn run_from(
+        start: Start,
+        doubt_zeros: bool,
+        source: impl Source + 'static,
+        millis: u64,
+        check: Check,
+    ) -> Vec<Message> {
         let (sender, receiver) = sync_channel(QUEUED_BLOCKS);
         let stop = Arc::new(AtomicBool::new(false));
         let reader = Reader {
             source,
+            start,
             doubt_zeros,
             format: FORMAT,
             queue: Queue::new(sender),
@@ -589,6 +626,22 @@ mod tests {
         assert!((680..=760).contains(&onset), "onset at {onset}");
         assert_eq!(frames.iter().filter(|&&sample| sample != 0.0).count(), 300);
         assert!((1200..=1600).contains(&frames.len()), "{}", frames.len());
+    }
+
+    #[test]
+    fn the_first_audio_has_its_place() {
+        let early = Start::Playing(vec![0.25; 40], Read::default());
+        for (start, expected) in [
+            (Start::Idle, 80..=130),
+            (Start::Unknown, 0..=0),
+            (early, 20..=20),
+        ] {
+            let player = Player::new(100..400, 0..0);
+            let check: Check = Arc::new(|_| Ok(()));
+            let frames = timeline(run_from(start, false, player, 300, check));
+            let onset = frames.iter().position(|&sample| sample == 0.5).unwrap();
+            assert!(expected.contains(&onset), "onset at {onset}");
+        }
     }
 
     /// Marks a break of unknown length before the audio at each moment, as

@@ -68,6 +68,9 @@ where things live, the contracts to preserve and how to verify a change.
   loss is reported at its position.
 - The default output is resolved once, when the session opens. A later change of
   default does not move the recording. A removed device ends it.
+- On PipeWire a running stream is linked only a moment after hear opens. An
+  application that plays is therefore waited for before `ready`, so that a sound
+  played on `ready` is complete.
 - An idle target delivers silence, so positions follow the clock. That silence
   reaches only as far as the target was confirmed alive and quiet and the audio
   service answered. Silence therefore always means "played nothing". A target that
@@ -162,6 +165,9 @@ where things live, the contracts to preserve and how to verify a change.
     there a gap counts as lost only if hear's own threads were held up. The gap an
     overloaded machine leaves in an application's sound can pass as silence when
     it is shorter than about 15 ms.
+  - It lists a PipeWire stream that was opened but never started as playing. hear
+    cannot tell it from one that plays through ports it cannot link, so such an
+    application is an error until it plays.
   - It recognizes a PipeWire stream by the process ID its application reports, and
     never forgets an ID. hear therefore refuses applications in sandboxes with
     their own process IDs, and stops when a stranger receives a known ID.
