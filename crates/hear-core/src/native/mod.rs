@@ -30,20 +30,92 @@ use capture::{
 };
 
 use crate::block::{SampleFormat, StreamFormat};
+use crate::cancel::CancelToken;
 use crate::catalog::{self, Application, Device};
 use crate::error::{ErrorCode, HearError, Result};
 use crate::session::{CaptureSession, SessionEvent};
 use crate::target::{CaptureTarget, TargetKind, TargetScope, TargetSelector};
-use reader::{Check, Message, QUEUED_BLOCKS, Queue, Read, Reader, Source, broken};
+use reader::{Alive, Message, QUEUED_BLOCKS, Queue, Read, Reader, Source, broken};
 
 /// Audio moved from the library in one read, in milliseconds.
 const BLOCK_MILLIS: u32 = 20;
 /// Longest wait for a full block, which also bounds the reaction to a stop.
 const READ_TIMEOUT: Duration = Duration::from_millis(50);
+/// How long opening may take, which includes answering a permission prompt.
+const OPEN_LIMIT: Duration = Duration::from_secs(60);
+/// How long the audio service may take to list what it has.
+const LIST_LIMIT: Duration = Duration::from_secs(10);
 /// How long the library may take to release its native objects.
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(2);
 
-pub(crate) fn open(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
+pub(crate) fn open(
+    selector: &TargetSelector,
+    cancel: &CancelToken,
+) -> Result<Box<dyn CaptureSession>> {
+    let selector = selector.clone();
+    guarded(OPEN_LIMIT, cancel, move || open_now(&selector))
+}
+
+/// Every output device.
+pub(crate) fn devices() -> Result<Vec<Device>> {
+    guarded(LIST_LIMIT, &CancelToken::new(), devices_now)
+}
+
+/// Every application the audio service knows, playing or not.
+pub(crate) fn applications() -> Result<Vec<Application>> {
+    guarded(LIST_LIMIT, &CancelToken::new(), applications_now)
+}
+
+/// Runs `work`, on macOS with a time limit: while a permission prompt is open,
+/// macOS answers no program that starts to use audio.
+fn guarded<T: Send + 'static>(
+    limit: Duration,
+    cancel: &CancelToken,
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    if cfg!(target_os = "macos") {
+        within(limit, cancel, work)
+    } else {
+        work()
+    }
+}
+
+/// Runs `work` on a thread of its own and stops waiting for it after `limit` or
+/// when cancelled. The first call into Core Audio can already block, so no other
+/// thread may make one. A session that opens too late is closed.
+fn within<T: Send + 'static>(
+    limit: Duration,
+    cancel: &CancelToken,
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let (sender, answer) = sync_channel(1);
+    std::thread::Builder::new()
+        .name("hear-open".to_owned())
+        .spawn(move || {
+            let _ = sender.send(work());
+        })
+        .map_err(|error| HearError::io("Cannot start a thread", &error))?;
+    let end = Instant::now() + limit;
+    loop {
+        match answer.recv_timeout(READ_TIMEOUT) {
+            Ok(result) => return result,
+            Err(_) if cancel.is_cancelled() => {
+                return Err(HearError::new(ErrorCode::Interrupted, "Interrupted"));
+            }
+            Err(RecvTimeoutError::Timeout) if Instant::now() < end => {}
+            // The prompt may be another program's, and it outlives that program.
+            Err(_) => {
+                return Err(HearError::new(
+                    ErrorCode::AccessDenied,
+                    "The audio service does not answer",
+                )
+                .with_hint("Look for a macOS prompt that asks to record system audio, perhaps for another program, and answer it. Then retry."));
+            }
+        }
+    }
+}
+
+fn open_now(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
     let discovery = discovery()?;
     let (native_target, target) = match selector {
         TargetSelector::DefaultOutput => {
@@ -62,17 +134,21 @@ pub(crate) fn open(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>>
         }
         TargetSelector::Pid(pid) => process(&discovery, running(&discovery)?, *pid)?,
     };
-    let check = check(&native_target, &target);
+    #[cfg(target_os = "macos")]
+    platform::permit(target.kind).map_err(|error| error.with_target(target.clone()))?;
+    let alive = alive(&native_target, &target);
     #[cfg(windows)]
     let service = platform::ServiceWatch::start()?;
     #[cfg(windows)]
-    let check = service.extend(check);
-    let request = CaptureRequest::single(native_target)
-        .with_backends(backends()?)
-        .with_on_format_change(OnFormatChange::Fail)
-        // Never prompts for the microphone or the screen.
-        .with_permission_policy(PermissionPolicy::CheckOnly);
-    let manager = CaptureManager::open(request)
+    let alive = service.extend(alive);
+    #[cfg(target_os = "macos")]
+    let check = platform::idle_check(Arc::clone(&alive), &native_target, &discovery)?;
+    #[cfg(not(target_os = "macos"))]
+    let check: reader::Check = {
+        let alive = Arc::clone(&alive);
+        Arc::new(move |_| alive())
+    };
+    let manager = CaptureManager::open(request(native_target)?)
         .map_err(|error| open_error(&error, target.kind).with_target(target.clone()))?;
     let native = manager
         .output_format()
@@ -93,17 +169,19 @@ pub(crate) fn open(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>>
     let (sender, receiver) = sync_channel(QUEUED_BLOCKS);
     let stop = Arc::new(AtomicBool::new(false));
     let frames = (format.sample_rate * BLOCK_MILLIS / 1000).max(1) as usize;
+    let source = Library {
+        manager,
+        bytes: vec![0; frames * native.bytes_per_frame()],
+        frames,
+        native,
+        format: format.sample_format,
+        alive,
+        #[cfg(windows)]
+        service,
+    };
     let reader = Reader {
-        source: Library {
-            manager,
-            bytes: vec![0; frames * native.bytes_per_frame()],
-            frames,
-            native,
-            format: format.sample_format,
-            check: Arc::clone(&check),
-            #[cfg(windows)]
-            service,
-        },
+        source,
+        doubt_zeros: cfg!(target_os = "macos"),
         format,
         queue: Queue::new(sender),
         check,
@@ -112,9 +190,11 @@ pub(crate) fn open(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>>
     let thread = std::thread::Builder::new()
         .name("hear-capture".to_owned())
         .spawn(move || {
+            #[cfg(target_os = "macos")]
+            platform::prioritize_reader(format.sample_rate);
             #[cfg(windows)]
             platform::prioritize_reader();
-            reader.run()
+            reader.run();
         })
         .map_err(|error| HearError::io("Cannot start the capture thread", &error))?;
     Ok(Box::new(NativeSession {
@@ -126,8 +206,15 @@ pub(crate) fn open(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>>
     }))
 }
 
-/// Every output device.
-pub(crate) fn devices() -> Result<Vec<Device>> {
+fn request(target: capture::CaptureTarget) -> Result<CaptureRequest> {
+    Ok(CaptureRequest::single(target)
+        .with_backends(backends()?)
+        .with_on_format_change(OnFormatChange::Fail)
+        // Never prompts for the microphone or the screen.
+        .with_permission_policy(PermissionPolicy::CheckOnly))
+}
+
+fn devices_now() -> Result<Vec<Device>> {
     let discovery = discovery()?;
     let default = discovery.default_output_device_id().map_err(audio_error)?;
     let devices = discovery.output_devices().map_err(audio_error)?;
@@ -145,8 +232,7 @@ pub(crate) fn devices() -> Result<Vec<Device>> {
         .collect())
 }
 
-/// Every application the audio service knows, playing or not.
-pub(crate) fn applications() -> Result<Vec<Application>> {
+fn applications_now() -> Result<Vec<Application>> {
     Ok(running(&discovery()?)?
         .into_iter()
         .filter(|(_, target)| target.active_audio().is_some())
@@ -242,7 +328,7 @@ fn process(
 
 /// Asks the audio service whether the target is still there. This opens a new
 /// connection, so a service that has stopped cannot answer for it.
-fn check(native: &capture::CaptureTarget, target: &CaptureTarget) -> Check {
+fn alive(native: &capture::CaptureTarget, target: &CaptureTarget) -> Alive {
     let device = target.id.clone();
     let process = target.pid.zip(native.process_start_time());
     Arc::new(move || {
@@ -297,7 +383,7 @@ struct Library {
     format: SampleFormat,
     frames: usize,
     bytes: Vec<u8>,
-    check: Check,
+    alive: Alive,
     #[cfg(windows)]
     service: platform::ServiceWatch,
 }
@@ -351,7 +437,7 @@ impl Library {
     /// The library reports a target that is gone and a stopped audio service
     /// alike, so ask which it was.
     fn ended(&self, otherwise: &str) -> HearError {
-        match (self.check)() {
+        match (self.alive)() {
             Ok(()) => broken(otherwise),
             Err(error) => error,
         }
@@ -546,6 +632,23 @@ mod tests {
             session.next_event(Instant::now()),
             SessionEvent::Ended
         ));
+    }
+
+    #[test]
+    fn a_blocked_audio_service_holds_nobody() {
+        let blocked = || {
+            std::thread::sleep(Duration::from_secs(30));
+            Ok(())
+        };
+        let begun = Instant::now();
+        let limit = Duration::from_millis(100);
+        assert!(within(limit, &CancelToken::new(), blocked).is_err());
+        let cancel = CancelToken::new();
+        cancel.cancel();
+        let error = within(OPEN_LIMIT, &cancel, blocked).unwrap_err();
+        assert_eq!(error.code, ErrorCode::Interrupted);
+        assert!(begun.elapsed() < Duration::from_secs(5));
+        assert_eq!(within(OPEN_LIMIT, &cancel, || Ok(7)).ok(), Some(7));
     }
 
     #[test]

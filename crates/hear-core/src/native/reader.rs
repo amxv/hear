@@ -4,9 +4,9 @@
 //! bounded channel holding several seconds, so a slow disk cannot lose frames,
 //! and applies the idle rule of [`crate::session`].
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use crate::block::{AudioBlock, StreamFormat};
@@ -46,11 +46,38 @@ pub(super) struct Read {
 }
 
 /// Confirms that a target still exists and its audio service answers. It may
-/// take long, so it runs on a thread of its own.
-pub(super) type Check = Arc<dyn Fn() -> Result<()> + Send + Sync>;
+/// take long.
+pub(super) type Alive = Arc<dyn Fn() -> Result<()> + Send + Sync>;
+
+/// Confirms that a target from which no sound comes is really silent. It runs on
+/// a thread of its own.
+pub(super) type Check = Arc<dyn Fn(&Doubt) -> Result<()> + Send + Sync>;
+
+/// What a [`Check`] is asked about.
+pub(super) struct Doubt {
+    /// Digital silence arrives, not nothing at all.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub zeros: bool,
+    /// When the last sound arrived, or the session began.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub last_sound: Instant,
+    /// Gone when nobody waits for the answer any more.
+    asked: Weak<()>,
+}
+
+impl Doubt {
+    /// Something else arrived meanwhile, so the answer is not needed.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(super) fn is_settled(&self) -> bool {
+        self.asked.strong_count() == 0
+    }
+}
 
 pub(super) struct Reader<S> {
     pub source: S,
+    /// Digital silence says nothing about the source, which may be gone. It is
+    /// held back until a check that began after it arrived confirms the target.
+    pub doubt_zeros: bool,
     pub format: StreamFormat,
     pub queue: Queue,
     pub check: Check,
@@ -61,28 +88,44 @@ impl<S: Source> Reader<S> {
     pub(super) fn run(mut self) {
         let mut idle = Idle::new(self.format.sample_rate, Arc::clone(&self.check));
         let mut samples = Vec::new();
+        // Frames of digital silence held back.
+        let mut held = 0;
         while !self.stop.load(Ordering::Acquire) {
             samples.clear();
             let read = self.source.read(&mut samples);
             let frames = samples.len() as u64 / u64::from(self.format.channels);
-            let silence = if frames > 0 {
-                Ok(idle.resumed(frames, self.queue.position))
-            } else {
-                idle.waiting(self.queue.position)
-            };
-            match silence {
-                Ok(silence) => self.queue.silence(self.format, silence),
-                Err(error) => return self.queue.finish(error),
-            }
-            if frames > 0 {
+            let position = self.queue.position + held;
+            let doubtful = self.doubt_zeros && samples.iter().all(|&sample| sample == 0.0);
+            if frames > 0 && !doubtful {
+                // Audio proves the target alive, and everything before it.
+                let silence = std::mem::take(&mut held) + idle.resumed(frames, position);
+                self.queue.silence(self.format, silence);
                 self.queue.block(self.format, samples.clone());
+            } else {
+                if frames > 0 {
+                    held += idle.interrupted(frames, position) + frames;
+                }
+                match idle.waiting(self.queue.position, held) {
+                    Ok(confirmed) => {
+                        held -= confirmed.held;
+                        self.queue
+                            .silence(self.format, confirmed.held + confirmed.idle);
+                    }
+                    Err(error) => return self.queue.finish(error),
+                }
             }
             // A source that starts, or plays again after idle time, may mark
             // the break before its first audio. It played nothing in between.
-            let resuming = idle.confirmed || self.queue.position == 0;
+            let resuming = idle.confirmed || self.queue.position + held == 0;
             if let Some(frames) = read.lost
                 && !(resuming && frames.is_none())
             {
+                // Zeros that no check confirmed are lost with it.
+                let unproven = std::mem::take(&mut held);
+                if unproven > 0 {
+                    idle.pending = None;
+                    self.queue.loss(Some(unproven));
+                }
                 self.queue.loss(frames);
             }
             if let Some(error) = read.end {
@@ -92,12 +135,33 @@ impl<S: Source> Reader<S> {
     }
 }
 
+/// Silence that a check confirmed, in frames.
+#[derive(Default)]
+struct Confirmed {
+    /// Frames that were held back.
+    held: u64,
+    /// Frames for time in which nothing arrived.
+    idle: u64,
+}
+
+/// A check in progress.
+struct Pending {
+    started: Instant,
+    /// Whether nothing at all arrived when it started. Frames end such a check.
+    about_idle: bool,
+    /// Frames held back when it started, which it can confirm.
+    held: u64,
+    answer: Receiver<Result<()>>,
+    _asked: Arc<()>,
+}
+
 /// Decides how many frames of silence stand for time in which a live target
-/// delivered nothing.
+/// delivered nothing, and confirms silence that was held back.
 struct Idle {
     rate: u32,
     /// The moment of frame zero.
     origin: Instant,
+    last_sound: Instant,
     check: Check,
     /// Set while the source counts as idle.
     idle: bool,
@@ -105,8 +169,7 @@ struct Idle {
     /// hear itself may have been held up while the source played.
     confirmed: bool,
     next_check: Instant,
-    /// The check in progress and when it started.
-    pending: Option<(Instant, Receiver<Result<()>>)>,
+    pending: Option<Pending>,
 }
 
 impl Idle {
@@ -115,6 +178,7 @@ impl Idle {
         Idle {
             rate,
             origin: now,
+            last_sound: now,
             check,
             idle: false,
             confirmed: false,
@@ -133,48 +197,80 @@ impl Idle {
     /// before it is silence.
     fn resumed(&mut self, frames: u64, position: u64) -> u64 {
         self.pending = None;
+        self.last_sound = Instant::now();
+        self.interrupted(frames, position)
+    }
+
+    /// Frames arrived that prove nothing. Returns the idle time before them.
+    fn interrupted(&mut self, frames: u64, position: u64) -> u64 {
         self.confirmed = false;
         if !std::mem::take(&mut self.idle) {
             return 0;
         }
+        // A check in progress was asked about a source that delivers nothing.
+        self.pending = None;
         self.behind(Instant::now(), position + frames)
     }
 
-    /// Nothing arrived. Returns the silence confirmed since the last call, or
-    /// why the target is gone.
-    fn waiting(&mut self, position: u64) -> Result<u64> {
+    /// No audio arrived after `position` except `held` frames held back. Returns
+    /// the silence confirmed since the last call, or why the target is gone.
+    fn waiting(&mut self, position: u64, held: u64) -> Result<Confirmed> {
         let now = Instant::now();
-        if !self.idle {
-            let limit = IDLE_AFTER.as_secs_f64() * f64::from(self.rate);
-            if (self.behind(now, position) as f64) < limit {
-                return Ok(0);
-            }
+        let limit = (IDLE_AFTER.as_secs_f64() * f64::from(self.rate)) as u64;
+        if !self.idle && self.behind(now, position + held) >= limit {
             self.idle = true;
             self.next_check = now;
         }
-        if let Some((started, answer)) = &self.pending
-            && let Ok(result) = answer.try_recv()
+        if let Some(pending) = &self.pending
+            && let Ok(result) = pending.answer.try_recv()
         {
-            let confirmed = *started;
+            let Pending {
+                started,
+                about_idle,
+                held,
+                ..
+            } = *pending;
             self.pending = None;
             result?;
-            self.confirmed = true;
-            let until = confirmed.checked_sub(IDLE_MARGIN).unwrap_or(confirmed);
-            return Ok(self.behind(until, position));
+            self.confirmed |= about_idle;
+            let until = started.checked_sub(IDLE_MARGIN).unwrap_or(started);
+            return Ok(Confirmed {
+                held,
+                idle: if about_idle {
+                    self.behind(until, position + held)
+                } else {
+                    0
+                },
+            });
+        }
+        if !self.idle && held < limit {
+            return Ok(Confirmed::default());
         }
         if self.pending.is_none() && now >= self.next_check {
             self.next_check = now + CHECK_INTERVAL;
             let (sender, answer) = sync_channel(1);
             let check = Arc::clone(&self.check);
+            let asked = Arc::new(());
+            let doubt = Doubt {
+                zeros: !self.idle,
+                last_sound: self.last_sound,
+                asked: Arc::downgrade(&asked),
+            };
             std::thread::Builder::new()
                 .name("hear-check".to_owned())
                 .spawn(move || {
-                    let _ = sender.send(check());
+                    let _ = sender.send(check(&doubt));
                 })
                 .map_err(|error| HearError::io("Cannot check the source", &error))?;
-            self.pending = Some((now, answer));
+            self.pending = Some(Pending {
+                started: now,
+                about_idle: self.idle,
+                held,
+                answer,
+                _asked: asked,
+            });
         }
-        Ok(0)
+        Ok(Confirmed::default())
     }
 }
 
@@ -336,6 +432,8 @@ mod tests {
     struct Player {
         opened: Instant,
         plays: std::ops::Range<u64>,
+        /// Where it plays digital silence.
+        zeros: std::ops::Range<u64>,
         delivered: u64,
     }
 
@@ -346,28 +444,52 @@ mod tests {
             if now >= self.plays.start && self.delivered < self.plays.end {
                 let from = self.delivered.max(self.plays.start);
                 let to = now.min(self.plays.end);
-                samples.resize((to - from) as usize * 2, 0.5);
+                for frame in from..to {
+                    let value = if self.zeros.contains(&frame) {
+                        0.0
+                    } else {
+                        0.5
+                    };
+                    samples.extend([value, value]);
+                }
                 self.delivered = to;
             }
             Read::default()
         }
     }
 
-    /// Runs a player for `millis` and returns every message.
-    fn play(plays: std::ops::Range<u64>, millis: u64, check: Check) -> Vec<Message> {
-        let player = Player {
-            opened: Instant::now(),
-            plays,
-            delivered: 0,
-        };
-        run(player, millis, check)
+    impl Player {
+        fn new(plays: std::ops::Range<u64>, zeros: std::ops::Range<u64>) -> Self {
+            Player {
+                opened: Instant::now(),
+                plays,
+                zeros,
+                delivered: 0,
+            }
+        }
     }
 
+    /// Runs a player for `millis` and returns every message.
+    fn play(plays: std::ops::Range<u64>, millis: u64, check: Check) -> Vec<Message> {
+        run(Player::new(plays, 0..0), millis, check)
+    }
+
+    /// Runs a source on a system whose zeros need a check, as on macOS.
     fn run(source: impl Source + 'static, millis: u64, check: Check) -> Vec<Message> {
+        run_with(true, source, millis, check)
+    }
+
+    fn run_with(
+        doubt_zeros: bool,
+        source: impl Source + 'static,
+        millis: u64,
+        check: Check,
+    ) -> Vec<Message> {
         let (sender, receiver) = sync_channel(QUEUED_BLOCKS);
         let stop = Arc::new(AtomicBool::new(false));
         let reader = Reader {
             source,
+            doubt_zeros,
             format: FORMAT,
             queue: Queue::new(sender),
             check,
@@ -396,7 +518,7 @@ mod tests {
     #[test]
     fn a_live_idle_target_delivers_silence_on_time() {
         // One frame is one millisecond.
-        let frames = timeline(play(700..1000, 1600, Arc::new(|| Ok(()))));
+        let frames = timeline(play(700..1000, 1600, Arc::new(|_| Ok(()))));
         let onset = frames.iter().position(|&sample| sample != 0.0).unwrap();
         assert!((680..=760).contains(&onset), "onset at {onset}");
         assert_eq!(frames.iter().filter(|&&sample| sample != 0.0).count(), 300);
@@ -425,13 +547,9 @@ mod tests {
     }
 
     fn marked(breaks: &[u64], plays: std::ops::Range<u64>, millis: u64) -> Vec<Message> {
-        let player = Player {
-            opened: Instant::now(),
-            plays,
-            delivered: 0,
-        };
+        let player = Player::new(plays, 0..0);
         let breaks = breaks.to_vec();
-        run(Marked { player, breaks }, millis, Arc::new(|| Ok(())))
+        run(Marked { player, breaks }, millis, Arc::new(|_| Ok(())))
     }
 
     #[test]
@@ -488,13 +606,13 @@ mod tests {
 
     #[test]
     fn a_break_after_a_stall_is_a_loss() {
-        let messages = run(Stalled { reads: 0 }, 700, Arc::new(|| Ok(())));
+        let messages = run(Stalled { reads: 0 }, 700, Arc::new(|_| Ok(())));
         assert_eq!(unknown_losses(&messages), [100]);
     }
 
     #[test]
     fn silence_is_never_invented_without_an_answer() {
-        let hung = || {
+        let hung = |_: &Doubt| {
             std::thread::sleep(Duration::from_secs(60));
             Ok(())
         };
@@ -503,8 +621,129 @@ mod tests {
     }
 
     #[test]
+    fn doubtful_zeros_pass_when_confirmed_and_keep_their_length() {
+        let frames = timeline(run(
+            Player::new(0..1500, 200..900),
+            1600,
+            Arc::new(|_| Ok(())),
+        ));
+        assert_eq!(frames.len(), 1500);
+        let zeros = frames.iter().enumerate().filter(|(_, s)| **s == 0.0);
+        assert!(zeros.map(|(at, _)| at as u64).eq(200..900));
+        // Still silent at the end, up to the last check.
+        let frames = timeline(run(
+            Player::new(0..1500, 200..1500),
+            1500,
+            Arc::new(|_| Ok(())),
+        ));
+        assert!((1000..1500).contains(&frames.len()), "{}", frames.len());
+    }
+
+    #[test]
+    fn a_source_that_starts_with_zeros_is_not_judged_as_idle() {
+        // Fails a source that delivers nothing, but not at once.
+        let patient = |doubt: &Doubt| {
+            for _ in 0..50 {
+                if doubt.zeros || doubt.is_settled() {
+                    return Ok(());
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(HearError::new(ErrorCode::Unsupported, "elsewhere"))
+        };
+        let frames = timeline(run(
+            Player::new(400..1500, 400..1200),
+            1600,
+            Arc::new(patient),
+        ));
+        let onset = frames.iter().position(|&sample| sample != 0.0).unwrap();
+        assert!((1180..=1260).contains(&onset), "onset at {onset}");
+    }
+
+    #[test]
+    fn doubtful_zeros_of_a_vanished_target_are_not_silence() {
+        let lost = |_: &Doubt| Err(HearError::new(ErrorCode::TargetLost, "gone"));
+        let mut messages = run(Player::new(0..900, 200..900), 900, Arc::new(lost));
+        let Some(Message::Failed(error)) = messages.pop() else {
+            panic!("expected a failure");
+        };
+        assert_eq!(error.code, ErrorCode::TargetLost);
+        // The last block with sound may end in zeros.
+        assert!((200..240).contains(&timeline(messages).len()));
+    }
+
+    #[test]
+    fn zeros_pass_at_once_where_they_need_no_check() {
+        let lost = |_: &Doubt| Err(HearError::new(ErrorCode::TargetLost, "gone"));
+        let player = Player::new(0..900, 200..900);
+        let frames = timeline(run_with(false, player, 800, Arc::new(lost)));
+        assert!(frames.len() > 700, "{}", frames.len());
+    }
+
+    /// Checks that blocks and losses are contiguous and returns the losses.
+    fn losses(messages: &[Message]) -> Vec<(u64, Option<u64>)> {
+        let mut position = 0;
+        let mut losses = Vec::new();
+        for message in messages {
+            match message {
+                Message::Block(block) => {
+                    assert_eq!(block.start_frame, position);
+                    position += block.frames() as u64;
+                }
+                Message::Loss { at_frame, frames } => {
+                    assert_eq!(*at_frame, position);
+                    position += frames.unwrap_or(0);
+                    losses.push((*at_frame, *frames));
+                }
+                Message::Failed(error) => panic!("{error}"),
+            }
+        }
+        losses
+    }
+
+    #[test]
+    fn a_break_in_unconfirmed_zeros_loses_them_too() {
+        // The check that runs during the break must not confirm them later.
+        let slow = |_: &Doubt| {
+            std::thread::sleep(Duration::from_millis(150));
+            Ok(())
+        };
+        let player = Player::new(0..1500, 200..1500);
+        let breaks = vec![450];
+        let messages = run(Marked { player, breaks }, 1400, Arc::new(slow));
+        let losses = losses(&messages);
+        let [(at, Some(zeros)), (after, None)] = losses[..] else {
+            panic!("{losses:?}");
+        };
+        assert!((180..=220).contains(&at), "loss at {at}");
+        assert!((200..=290).contains(&zeros), "lost {zeros}");
+        assert_eq!(after, at + zeros);
+    }
+
+    #[test]
+    fn confirmed_zeros_are_no_idle_time() {
+        // They arrive, so a break between them is a loss.
+        let player = Player::new(0..1500, 200..1500);
+        let breaks = vec![900];
+        let messages = run(Marked { player, breaks }, 1100, Arc::new(|_| Ok(())));
+        let unknown = losses(&messages);
+        let unknown = unknown.iter().filter(|(_, frames)| frames.is_none());
+        assert_eq!(unknown.count(), 1);
+    }
+
+    #[test]
+    fn a_break_after_idle_time_may_be_followed_by_zeros() {
+        let player = Player::new(700..1400, 700..1000);
+        let breaks = vec![680];
+        let messages = run(Marked { player, breaks }, 1500, Arc::new(|_| Ok(())));
+        let frames = timeline(messages);
+        let onset = frames.iter().position(|&sample| sample != 0.0).unwrap();
+        assert!((980..=1060).contains(&onset), "onset at {onset}");
+    }
+
+    #[test]
     fn a_vanished_target_ends_the_source() {
-        let lost = || Err(HearError::new(ErrorCode::TargetLost, "gone"));
+        let lost = |_: &Doubt| Err(HearError::new(ErrorCode::TargetLost, "gone"));
         let mut messages = play(0..200, 900, Arc::new(lost));
         let Some(Message::Failed(error)) = messages.pop() else {
             panic!("expected a failure");

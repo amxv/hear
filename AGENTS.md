@@ -42,7 +42,8 @@ where things live, the contracts to preserve and how to verify a change.
 - `scripts/test-host/`: live capture tests. `harness.py` and `audio.py` serve every
   system, and the `linux` files run in a private PipeWire session.
   `windows_targets.py` runs on any Windows machine and lists what it could not
-  verify without an audio output.
+  verify without an audio output. The `macos` files play quiet tones on a Mac that
+  someone uses.
 - `scripts/bench/`: measurements to repeat on one machine.
 - `docs/`: a separate Astro/ZueDocs workspace with its own Bun lockfile.
 - `hear.ts`, `mac.ts`, `audio.ts`, `audio.test.ts`, `package.json`, `bun.lock`:
@@ -82,6 +83,21 @@ where things live, the contracts to preserve and how to verify a change.
   an event. An agent that wants the watch to outlive it runs `hear watch` without
   `--events` and uses `hear status`.
 - No request to a watch carries a path. The client writes what it receives.
+- macOS does not report a refused recording permission: a refused tap delivers
+  zeros. The macOS adapter therefore proves the permission before a session
+  opens, and refuses with `access_denied`. A running tap also goes on with zeros
+  after its output disappeared or its application moved to another output, so
+  digital silence is held back until a check confirms it. An application that
+  plays on an output hear does not record ends with `unsupported`.
+- hear must not hold up what it records. On macOS a second tap can keep an
+  application from starting to play, so one is opened rarely and never while an
+  application may be about to start.
+- On macOS opening and listing give up after a time limit and on Ctrl-C. While a
+  permission prompt waits there, no program that newly uses audio gets an answer.
+- Silence can reach a command late, on macOS up to about four seconds after a
+  sound. Limits and results count frames, never the time of arrival. The one limit
+  on the clock is the stall limit in `live.rs`, and the macOS adapter does not
+  compile if it could hold silence longer.
 - An application is one process and its children, pinned by process ID and start
   time. A name must match exactly one running application.
 - A recording is complete or it does not exist. Files are staged privately and
@@ -106,6 +122,10 @@ where things live, the contracts to preserve and how to verify a change.
   - It is new (first released in November 2026) and has one author. Read the
     source of every update before changing the pin.
   - Its macOS part contains Objective-C, so building for a Mac needs Apple's SDK.
+  - On macOS it taps an application only on the default output, and swallows the
+    error when macOS refuses to add a process that begins to play later. macOS
+    refuses that when hear's terminal has only the screen recording permission,
+    so applications need the system audio one.
   - On Linux it asks PipeWire for low latency. Other playing audio can click
     once when a recording ends.
 - Rejected: cpal 0.18.2 has no app capture, follows a changed default output,
@@ -119,6 +139,9 @@ where things live, the contracts to preserve and how to verify a change.
   blocking threads everywhere.
 - On Windows the pipe has a random name, kept in the user's local application data.
   Any user can create a pipe with a known name and wait for clients.
+- On macOS the reader thread runs with audio priority through
+  audio_thread_priority. The library queues only 40 ms. Without it, 3 of 30
+  recordings lost a packet on a busy Mac, and with it none of 30 beside them did.
 - WAV writing uses hound and rate conversion uses rubato. Recording to WAV starts
   no other program.
 - hear fills idle time itself. The capture library can do it (`silence_on_idle`),
@@ -157,6 +180,10 @@ boatparty run mac           # a macOS binary, then `boatparty fetch` it
 
 The Windows job in `.github/workflows/ci.yml` is the only place where the Windows
 binary is linked and run. There is no Windows machine with an audio output yet.
+
+On a Mac, `scripts/test-host/macos_targets.py` and `macos_live.py` test the fetched
+binary. macOS holds the program that runs them responsible, so that program needs
+the system audio permission. Never leave a permission prompt open.
 
 On Linux run the `just` recipes of the same names. No audio library is needed to
 build. The file tests need FFmpeg with its usual encoders.

@@ -243,7 +243,11 @@ impl Take {
                 }
             }
             if self.sound_at.is_some() {
-                self.write_until(u64::MAX, cancel)?;
+                // Audio after the last window may lie after the end.
+                if let Some(window) = windows.last() {
+                    let judged = to_output_frame(window.end(), rate);
+                    self.write_until(judged - held_from, cancel)?;
+                }
             } else {
                 let extra = (self.held.len() / self.channels).saturating_sub(HELD_FRAMES);
                 self.held.drain(..extra * self.channels);
@@ -272,7 +276,7 @@ impl Take {
         let samples = &self.held[..frames * self.channels];
         self.audible |= samples.iter().any(|&sample| sample != 0);
         self.sink.write(samples, cancel)?;
-        self.held.clear();
+        self.held.drain(..frames * self.channels);
         Ok(())
     }
 
@@ -288,7 +292,7 @@ impl Take {
             "The recording contains only digital silence",
         )
         .with_hint(
-            "Start playback before or right after the ready signal. If something was playing, check that this terminal may capture system audio.",
+            "Start playback before or right after the ready signal, and check that it goes to the source that is recorded.",
         ))
     }
 }

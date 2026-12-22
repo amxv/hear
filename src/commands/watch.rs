@@ -29,7 +29,7 @@ pub fn run(args: &WatchArgs, output: Output) -> Result<Outcome> {
     }
     // Before the source opens, so that a second watch never listens.
     let claim = control::claim().map_err(|error| describe(error, &cancel))?;
-    let mut session = session::open(&args.target.selector())?;
+    let mut session = session::open(&args.target.selector(), &cancel)?;
     let server = Server::start(
         claim,
         Arc::clone(&history),

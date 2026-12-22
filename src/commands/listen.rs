@@ -13,7 +13,7 @@ use crate::text;
 pub fn wait(args: &WaitArgs, output: Output) -> Result<Outcome> {
     listen::check_limit(args.timeout)?;
     let cancel = cancel_on_signal()?;
-    let mut session = session::open(&args.target.selector())?;
+    let mut session = session::open(&args.target.selector(), &cancel)?;
     let source = session.format();
     let mut progress = Progress {
         output,
@@ -79,7 +79,7 @@ fn test_live(
     output: Output,
     cancel: &CancelToken,
 ) -> Result<(listen::Tested, CaptureTarget)> {
-    let mut session = session::open(&args.target.selector())?;
+    let mut session = session::open(&args.target.selector(), cancel)?;
     let mut progress = Progress {
         output,
         limit: args.within,

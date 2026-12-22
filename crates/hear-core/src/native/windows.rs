@@ -13,7 +13,7 @@ use thread_priority::{ThreadPriority, set_current_thread_priority};
 use windows_service::service::{ServiceAccess, ServiceState};
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 
-use super::reader::{Check, broken};
+use super::reader::{Alive, broken};
 use crate::error::{ErrorCode, HearError, Result};
 
 pub(super) const BACKEND: BackendId = BackendId::Wasapi;
@@ -104,10 +104,10 @@ impl ServiceWatch {
         self.lost.try_recv().ok()
     }
 
-    /// Lets `check` ask for the service first.
-    pub(super) fn extend(&self, check: Check) -> Check {
+    /// Lets `alive` ask for the service first.
+    pub(super) fn extend(&self, alive: Alive) -> Alive {
         let process = self.process;
-        Arc::new(move || still_runs_as(process).and_then(|()| check()))
+        Arc::new(move || still_runs_as(process).and_then(|()| alive()))
     }
 }
 

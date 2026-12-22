@@ -127,6 +127,29 @@ fn wait_events_and_failures() {
 }
 
 #[test]
+fn recording_until_silence_is_the_same_at_any_block_size() {
+    let sandbox = Sandbox::new();
+    let args = ["record", "--until-silence", "1", "--json"];
+    // The silence is complete at frame 168,480. All but the first end a block
+    // between that and the end of the 20 ms in which it is noticed.
+    let mut takes = [480, 97, 1009, 5620, 7026].map(|block| {
+        let source = format!("sound_from=1.003,sound_until=2.51,block={block}");
+        let report = sandbox.run(&source, &args).report();
+        (block, samples(&report["clips"][0]))
+    });
+    let expected = std::mem::take(&mut takes[0].1);
+    assert!(
+        expected.len().abs_diff(132_336) <= 2,
+        "{} frames",
+        expected.len()
+    );
+    for (block, found) in &takes[1..] {
+        assert_eq!(found.len(), expected.len(), "blocks of {block}");
+        assert!(*found == expected, "blocks of {block}");
+    }
+}
+
+#[test]
 fn recording_until_silence_keeps_pre_roll_and_tail() {
     let sandbox = Sandbox::new();
     for (rate, stereo) in [

@@ -13,13 +13,15 @@
 //! ordinary blocks of silence, so positions follow the clock and a fixed take
 //! ends on schedule. A session delivers such silence only up to a moment at
 //! which it confirmed that the target still exists and the audio service still
-//! answers. Silence therefore always means "played nothing". A target that is
-//! gone ends the session as `target_lost`, and one whose state is unknown
-//! delivers [`SessionEvent::Idle`] until the caller's own limit.
+//! answers. The same goes for digital silence from a system that also delivers it
+//! for a target that is gone. Silence therefore always means "played nothing". A
+//! target that is gone ends the session as `target_lost`, and one whose state is
+//! unknown delivers [`SessionEvent::Idle`] until the caller's own limit.
 
 use std::time::Instant;
 
 use crate::block::{AudioBlock, StreamFormat};
+use crate::cancel::CancelToken;
 use crate::error::{HearError, Result};
 use crate::target::{CaptureTarget, TargetSelector};
 
@@ -57,23 +59,29 @@ pub trait CaptureSession: Send {
 
 /// Opens and arms a session for `selector`.
 ///
+/// This can take as long as someone needs to answer a permission prompt, so
+/// `cancel` ends the wait.
+///
 /// Test builds with the `replay` feature use the deterministic replay source
 /// when `HEAR_TEST_SOURCE` is set. Otherwise the native backend is used.
-pub fn open(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
+pub fn open(selector: &TargetSelector, cancel: &CancelToken) -> Result<Box<dyn CaptureSession>> {
     #[cfg(feature = "replay")]
     if let Some(spec) = crate::replay::spec_from_env() {
         return crate::replay::open(&spec?, selector);
     }
-    open_native(selector)
+    open_native(selector, cancel)
 }
 
 #[cfg(feature = "native")]
-fn open_native(selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
-    crate::native::open(selector)
+fn open_native(selector: &TargetSelector, cancel: &CancelToken) -> Result<Box<dyn CaptureSession>> {
+    crate::native::open(selector, cancel)
 }
 
 #[cfg(not(feature = "native"))]
-fn open_native(_selector: &TargetSelector) -> Result<Box<dyn CaptureSession>> {
+fn open_native(
+    _selector: &TargetSelector,
+    _cancel: &CancelToken,
+) -> Result<Box<dyn CaptureSession>> {
     Err(no_native_capture())
 }
 

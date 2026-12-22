@@ -46,6 +46,19 @@ hear 5 --pid 4217
 else. The application may be quiet when you start: the time until it plays is
 silence in the file. If it exits, the recording ends with `target_lost`.
 
+On a Mac an application is recorded on the default output only. If it plays on
+another one, the recording ends with an error within a few seconds.
+
+### Permission on a Mac
+
+macOS decides by the app that runs hear, usually your terminal. Many terminals
+never show the prompt. Then open System Settings, Privacy & Security, Screen &
+System Audio Recording, and add the terminal under **System Audio Recording
+Only**. Screen recording permission alone is enough for `hear` and `--device`,
+but not for `--app` and `--pid`. Without permission hear fails with
+`access_denied` before it starts. If a prompt does appear, answer it soon: until
+then macOS lets no other program begin to use audio.
+
 ## Live sound
 
 ```sh
@@ -117,7 +130,7 @@ shapes are in [schemas/hear-v1.schema.json](schemas/hear-v1.schema.json).
 | Platform | Default output | One app |
 |---|---|---|
 | Linux with PipeWire | Tested on Ubuntu 24.04 with virtual outputs | Tested on Ubuntu 24.04 with virtual outputs |
-| macOS 14.2 or later | Compiles, capture untested | Compiles, capture untested |
+| macOS 14.2 or later | Tested on macOS 27.2 with Apple silicon | Tested on macOS 27.2 with Apple silicon, default output only |
 | Windows 10 version 2004 or later | Capture untested | Needs Windows 11 or Server 2022. Starts and stops on Server 2025, sound and isolation untested |
 
 Linux needs PipeWire 0.3.65 or later, which current desktop distributions

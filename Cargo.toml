@@ -31,7 +31,7 @@ repository = "https://github.com/amxv/hear"
 homepage = "https://github.com/amxv/hear#readme"
 readme = "README.md"
 publish = false
-include = ["/src/**", "/schemas/**", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE"]
+include = ["/src/**", "/build.rs", "/schemas/**", "/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE"]
 keywords = ["cli", "audio", "capture", "agents"]
 categories = ["command-line-utilities"]
 

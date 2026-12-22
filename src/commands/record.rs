@@ -32,7 +32,7 @@ pub fn run(args: &RecordArgs, output: Output) -> Result<Outcome> {
     let request = RecordRequest::new(length, channels, destination)?;
     let cancel = cancel_on_signal()?;
     let prepared = request.prepare(&cancel)?;
-    let mut session = session::open(&args.target.selector())?;
+    let mut session = session::open(&args.target.selector(), &cancel)?;
     let mut progress = Progress { output, request };
     let report = record::record(
         &progress.request.clone(),

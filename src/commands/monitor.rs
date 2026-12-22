@@ -16,7 +16,7 @@ const QUEUE_BYTES: usize = 64 * 1024;
 
 pub fn run(args: &MonitorArgs, output: Output) -> Result<Outcome> {
     let cancel = cancel_on_signal()?;
-    let mut session = session::open(&args.target.selector())?;
+    let mut session = session::open(&args.target.selector(), &cancel)?;
     let mut meter = Meter {
         output,
         pump: Pump::start(stdout_file()?, QUEUE_BYTES)?,

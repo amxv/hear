@@ -21,7 +21,7 @@ pub fn run(args: &StreamArgs) -> Result<Outcome> {
         );
     }
     let cancel = cancel_on_signal()?;
-    let mut session = session::open(&args.target.selector())?;
+    let mut session = session::open(&args.target.selector(), &cancel)?;
     let pump = Pump::start(stdout_file()?, STREAM_QUEUE_BYTES)?;
     stream(session.as_mut(), pump, &cancel, &mut Notice)?;
     Ok(Outcome::Success)

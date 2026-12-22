@@ -82,4 +82,4 @@ The exit status is 0 if the statement is true and 3 if it is false. Any other st
 
 ## If it fails
 
-Every failure prints what went wrong and what to do next. The most common one is a recording of pure silence: check that something is playing on the default output and, on macOS, that your terminal may record system audio.
+Every failure prints what went wrong and what to do next. The most common one is a recording of pure silence: check that something is playing on the default output. On a Mac, an `access_denied` error means that your terminal may not record system audio, and the hint says where to allow it.

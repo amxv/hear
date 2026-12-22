@@ -131,6 +131,8 @@ hear stop [--json]
 
 A level of `null` is digital silence.
 
+On a Mac, silence can arrive up to about four seconds late: macOS also delivers silence when a source is gone, so hear first makes sure that it is still there. Sound arrives at once. All times, lengths and limits count the audio itself, so they stay exact, but a command that ends with silence returns later, `hear stream` pauses before it sends the silence in one piece, and `hear last` ends with the newest audio that is certain.
+
 ## hear devices and hear apps
 
 ```text

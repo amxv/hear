@@ -231,7 +231,7 @@ mod tests {
     #[test]
     fn a_reader_that_never_reads_holds_up_nobody() {
         let (reader, writer) = pipe().unwrap();
-        let pump = Pump::start(writer, 1 << 16).unwrap();
+        let pump = Pump::start(writer, 1 << 17).unwrap();
         // A loss must stay, old levels need not.
         for _ in 0..100 {
             pump.offer(vec![1; 1 << 15], true).unwrap();
@@ -240,7 +240,7 @@ mod tests {
         let cancel = CancelToken::new();
         cancel.cancel();
         let started = Instant::now();
-        let error = pump.send(vec![0; 1 << 16], &cancel).unwrap_err();
+        let error = pump.send(vec![0; 1 << 17], &cancel).unwrap_err();
         assert_eq!(error.code, ErrorCode::Interrupted);
         assert!(pump.finish(Duration::from_millis(50)).is_err());
         assert!(started.elapsed() < Duration::from_secs(1));

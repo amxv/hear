@@ -5,8 +5,9 @@
 # usage: build-macos.sh [aarch64-apple-darwin|x86_64-apple-darwin] [CARGO ARGS...]
 #
 # The capture library contains one Objective-C file, so this needs Apple's
-# headers: run scripts/send-macos-sdk.sh on the Mac once per sandbox. The Rust
-# toolchain's own lld links and signs the result ad hoc.
+# headers: run scripts/send-macos-sdk.sh on the Mac once per sandbox. clang links
+# as it does on a Mac, with the Rust toolchain's own lld, which signs ARM
+# binaries ad hoc.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -36,7 +37,9 @@ chmod +x "$work/bin/clang" "$work/bin/ar"
 
 rustup target add "$target" >/dev/null 2>&1
 key="$(tr a-z- A-Z_ <<<"$target")"
-export "CARGO_TARGET_${key}_LINKER=rust-lld"
-export "CARGO_TARGET_${key}_RUSTFLAGS=-Clinker-flavor=ld64.lld"
+lld="$(dirname "$(rustc --print target-libdir)")/bin/gcc-ld/ld64.lld"
+export "CARGO_TARGET_${key}_LINKER=$work/bin/clang"
+# Without a recent linker version clang passes options that lld refuses.
+export "CARGO_TARGET_${key}_RUSTFLAGS=-Clink-arg=--ld-path=$lld -Clink-arg=-mlinker-version=1000"
 PATH="$work/bin:$PATH" cargo build --locked --release --target "$target" "$@"
 echo "target/$target/release/hear"

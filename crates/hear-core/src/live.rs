@@ -15,7 +15,7 @@ use crate::time::frames_to_seconds;
 /// How long an armed source may take to deliver its first frame.
 const STARTUP_DEADLINE: Duration = Duration::from_secs(5);
 /// How long a running source may deliver nothing before the operation fails.
-const STALL_DEADLINE: Duration = Duration::from_secs(5);
+pub(crate) const STALL_DEADLINE: Duration = Duration::from_secs(5);
 /// How often cancellation and deadlines are checked while nothing arrives.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 
