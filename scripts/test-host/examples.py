@@ -50,7 +50,7 @@ class Players(threading.Thread):
             program = OUT / "apps" / name
             program.parent.mkdir(exist_ok=True)
             shutil.copy(shutil.which("pacat"), program)
-            options = ["--device=hear_test", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=40"]
+            options = ["--device=hear_test", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=200"]
             self.children.append(subprocess.Popen([program, *options], stdin=subprocess.PIPE))
 
     def run(self):

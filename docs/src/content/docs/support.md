@@ -88,9 +88,9 @@ If the computer stalls, as an overloaded virtual machine does, or if you stop he
 An application may simply pause, so a gap in its sound alone proves no loss. hear takes it for a pause unless it finds that it was held up itself. In these cases it cannot tell, and silence can stand where something was played:
 
 - **PipeWire itself stalls, on Linux.** Mostly your speakers then miss the same sound. In 2 of 12 such stalls that we caused, hear also missed one block that the output had, about 11 ms of one application.
+- **hear stalls for less than 0.1 seconds while an application is quiet, or just as it pauses, goes on or is held up itself.** Sound of that moment can be missing. hear does not report this, because on a busy machine such stalls come with many pauses that lose nothing: we compared 461 pauses with the output, 15 had one, and nothing was missing from any of those. After a longer stall hear reports the time as lost, even if nothing was played.
 - **The kernel does not say how long a thread waited, on Linux.** Common distributions do. Without `/proc/self/schedstat` hear notices only that it was held up as a whole.
 - **A stall holds up only the part of hear that macOS calls for each block.** hear watches a thread of the same priority instead. We have not seen this happen.
-- **A quiet application makes a sound that begins and ends within a stall of less than 0.1 seconds.** After a longer stall hear reports the time as lost, even if nothing was played.
 - **Windows.** hear relies on Windows to mark a loss, and adds what the times say when it was held up. Nobody has tested this with sound.
 
 A recording of something that is already playing can begin with a few milliseconds of silence: one block on Linux, 11 ms in our tests and more with larger blocks, and up to 6 ms on a Mac.
@@ -115,7 +115,7 @@ A recording of something that is already playing can begin with a few millisecon
 - One application in Flatpak, or in another sandbox with its own process IDs, cannot be recorded alone. hear says so. Record the output instead. This was tested with an imitated sandbox.
 - On an output with more than two channels, recording one application takes only its front left and right channels. Recording the output takes all of them.
 - An application that opened its stream but never started it, such as a player that was opened paused, cannot be told from one that plays where hear cannot listen. A recording of it fails unless it begins to play within half a second. Once it has played, it can be paused for as long as you like.
-- An application that opens a new stream can lose the first few milliseconds of it, fewer than 10 in our tests.
+- An application that opens a new stream can lose the first few milliseconds of it, fewer than 10 in our tests. On a machine that was busy with other work, 43 ms were missing in 3 of about 460 starts.
 - hear trusts the process ID that an application reports to PipeWire. A program that reports a false one is recorded as the other.
 - A patchbay such as Helvum can link more sources to a running recording.
 - Before PipeWire 0.3.76, a mute or volume set on hear in a mixer also applies to later recordings.

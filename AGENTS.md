@@ -177,10 +177,10 @@ where things live, the contracts to preserve and how to verify a change.
     received. An output runs evenly, so what is missing there is lost, on PipeWire
     in whole blocks. An application may pause, so there `holds.rs` looks for the
     reason. On Linux the kernel tells how long the thread that receives the audio
-    had to wait for a processor (`receiver.rs`): PipeWire wakes it once per block and
-    not at all during a pause. Everywhere a thread of hear that wakes up 100 times a
-    second notices when the whole process was held. Without such a reason the gap
-    is a pause. `support.md` states what that can miss.
+    had to wait for a processor (`receiver.rs`). PipeWire wakes it once per block and
+    not during a pause, so a wait as long as the gap explains it. Everywhere a thread
+    of hear that wakes up 100 times a second notices when the whole process was held.
+    Without such a reason the gap is a pause. `support.md` states what that can miss.
   - On Windows it reports a break when WASAPI flags one or an output's position
     jumps, without a length. hear adds the length from the times in the packets, but
     only if it was held up, because nobody has measured there how even they are.
@@ -260,8 +260,8 @@ The Windows job in `.github/workflows/ci.yml` is the only place where the Window
 binary is linked and run. There is no Windows machine with an audio output yet.
 
 On a Mac, `scripts/test-host/macos_targets.py`, `macos_holds.py` and `macos_live.py`
-test the fetched binary. macOS holds the program that runs them responsible, so that program needs
-the system audio permission. Never leave a permission prompt open.
+test the fetched binary. macOS holds the program that runs them responsible, so that
+program needs the system audio permission. Never leave a permission prompt open.
 `macos_players.py` needs a binary with the replay feature. With
 `HEAR_TEST_PROMPTS=1` it can raise a prompt, so agree on that first, and never give
 its player a new identity: each one is a new prompt.

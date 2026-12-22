@@ -15,9 +15,6 @@ use crate::error::{HearError, Result};
 const LONG: Duration = Duration::from_millis(100);
 /// How long audio may wait in the library's queue before it is read.
 const QUEUED: Duration = Duration::from_millis(50);
-/// A long pause of an application counts as one unless the receiving thread was held
-/// up for nearly a block, or nearly this where blocks are shorter.
-const BLOCK: Duration = Duration::from_millis(10);
 
 pub(super) struct Holds {
     pulse: Pulse,
@@ -59,15 +56,16 @@ impl Holds {
         waited >= LONG || self.read - since >= LONG && self.pulse.longest(since) >= LONG
     }
 
-    /// Whether hear was held up in the `delay` before audio in blocks of the
-    /// length `block` that was just read, so that it may have missed some.
+    /// Whether a hold of hear explains the `delay` before audio in blocks of the
+    /// length `block` that was just read, so that it missed some.
+    ///
+    /// The receiving thread then waited for most of it. A shorter wait can come with
+    /// any pause on a busy machine, when a stream stops or starts: of 461 pauses
+    /// measured there, 15 had one of up to two thirds of the pause, and nothing was
+    /// missing from any. One of [`LONG`] counts anyway, see [`Holds::note`].
     pub(super) fn explain(&self, delay: Duration, block: Duration) -> bool {
-        // The thread waits only while there is something to receive, and it misses a
-        // block only if one wait is about as long. Measured on a busy machine with
-        // blocks of 11 ms, no shorter one lost anything that the output had.
         let waits = self.waits.iter().map(|&(_, waited)| waited);
-        let waited = waits.max().unwrap_or_default();
-        waited * 10 >= delay.min(block.max(BLOCK)) * 9 || self.pulse.was_held(delay)
+        waits.max().unwrap_or_default() * 4 >= delay * 3 || self.pulse.was_held(delay, block)
     }
 
     /// Audio was read, and what was missing before it is settled.
@@ -89,7 +87,7 @@ impl Pulse {
     /// How late an ordinary thread may be. macOS runs this one like an audio thread.
     const LATE: Duration = Duration::from_millis(if cfg!(target_os = "macos") { 1 } else { 5 });
     /// How long a packet may wait in queues before it is looked at.
-    const QUEUED: Duration = Duration::from_millis(500);
+    const QUEUED: Duration = Duration::from_millis(100);
 
     fn start(rate: u32) -> Result<Self> {
         let pulse = Pulse {
@@ -123,15 +121,16 @@ impl Pulse {
         Ok(pulse)
     }
 
-    /// Whether the process was held up for much of a delay just noticed.
-    fn was_held(&self, delay: Duration) -> bool {
+    /// Whether the process was held up for all of a delay just noticed. It can miss
+    /// a block more than the hold was long, and some of that passed in a beat.
+    fn was_held(&self, delay: Duration, block: Duration) -> bool {
         let held: Duration = self
             .noted()
             .iter()
             .filter(|(ended, _)| ended.elapsed() <= delay + Self::QUEUED)
             .map(|&(_, by)| by)
             .sum();
-        !held.is_zero() && (held + Self::BEAT) * 2 >= delay
+        !held.is_zero() && (held + Self::BEAT) * 5 / 4 + block >= delay
     }
 
     /// The longest hold that ended after `since`, with the beat it began in.
@@ -183,22 +182,25 @@ pub(super) mod tests {
         for (delay, waited) in [(11, 10), (43, 52), (181, 192), (587, 592)] {
             assert!(holds(&[waited], &[]).explain(ms(delay), ms(11)), "{delay}");
         }
-        // A hold at the edge of a long pause.
-        assert!(holds(&[20], &[]).explain(ms(60_000), ms(11)));
-        // An application that pauses leaves the thread nothing to wait for.
-        assert!(!holds(&[], &[]).explain(ms(100), ms(11)));
-        // Short waits add up while it does.
-        assert!(!holds(&[2; 60], &[]).explain(ms(6000), ms(11)));
-        assert!(!holds(&[7], &[]).explain(ms(100), ms(21)));
-        // With short blocks a short wait is enough, but only for a short gap.
         assert!(holds(&[3], &[]).explain(ms(3), ms(1)));
-        assert!(!holds(&[3], &[]).explain(ms(100), ms(1)));
+        // The sound server stalled besides.
+        assert!(holds(&[20], &[]).explain(ms(26), ms(11)));
+        // An application that pauses leaves the thread nothing to wait for, except for
+        // a moment when its stream stops or starts.
+        for waits in [&[][..], &[1, 2], &[40, 11], &[2; 60]] {
+            assert!(!holds(waits, &[]).explain(ms(64), ms(11)), "{waits:?}");
+        }
     }
 
     #[test]
     fn a_gap_is_explained_by_a_process_that_was_held() {
         assert!(!holds(&[], &[]).explain(ms(1000), ms(11)));
-        assert!(holds(&[], &[300]).explain(ms(320), ms(11)));
+        // As measured on a Mac. The hold can begin right after a beat, too.
+        for (delay, late) in [(13, 2), (24, 10), (64, 50), (305, 290), (1002, 990)] {
+            assert!(holds(&[], &[late]).explain(ms(delay), ms(10)), "{delay}");
+        }
+        assert!(holds(&[], &[40]).explain(ms(85), ms(43)));
+        assert!(!holds(&[], &[1]).explain(ms(40), ms(10)));
         assert!(!holds(&[], &[300]).explain(ms(5000), ms(11)));
     }
 
