@@ -119,7 +119,7 @@ check(
 )
 suspend(second)
 status, result, took = now()
-# What Windows says itself does not depend on the player.
+# Windows itself hangs then, so the other player can stay hidden.
 found = [(player["title"], player["current"]) for player in result.get("players", [])]
 check(
     "a frozen player beside one that plays",

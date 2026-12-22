@@ -192,7 +192,8 @@ where things live, the contracts to preserve and how to verify a change.
 - On Linux zbus talks D-Bus in safe Rust, without libdbus. Every question has a
   connection and a thread of its own, so a player that hangs holds up nobody. On
   Windows the WinRT methods of `windows` are safe functions, in the version that the
-  capture library already uses.
+  capture library already uses. There Windows itself stops answering while a player
+  with a session is suspended, before hear can ask the others.
 - lofty reads the tags of WAV files, to save an ffprobe per file.
 - Automatic files hold 540 s in mono or 270 s in stereo, which keeps each under
   the 50 MiB limit of the model listener.

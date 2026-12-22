@@ -160,6 +160,7 @@ Asks the open media players for their state, track and position. It is the only 
 - No open player is an answer with an empty list, not an error. On a Mac `limitedTo` names the only players that can be asked, so an empty list there does not mean that nothing plays.
 - What a player does not tell is `null`. Spotify's identifier and the link to the cover come from Spotify on macOS and Linux only, and Windows does not tell the process.
 - If a player does not answer while another one is playing, it is listed under `unavailable`. If none is playing, the command fails, because nobody knows then whether something plays.
+- On Windows a player that hangs can hold up the media controls themselves. hear then hears from no player and fails with `timeout`.
 - A player tells what it plays, not whether it can be heard. Use `hear assert --audible` for that.
 
 A `pid` in the result can be used with `--pid` to record that player.
