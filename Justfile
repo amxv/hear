@@ -44,6 +44,12 @@ linux-smoke: build-release
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_watch.py "$PWD/target/release/hear"
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_isolation.py "$PWD/target/release/hear"
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_players.py "$PWD/target/release/hear"
+    scripts/test-host/linux-session.sh python3 scripts/test-host/workflow.py "$PWD/target/release/hear"
+
+# Measure the live commands and a watch of 30 minutes on Linux. Takes about 45 minutes.
+linux-bench: build-release
+    scripts/test-host/linux-session.sh python3 scripts/bench/live.py "$PWD/target/release/hear" "$(mktemp -d)"
+    scripts/test-host/linux-session.sh python3 scripts/test-host/watch_soak.py "$PWD/target/release/hear"
 
 # Cross-compile a macOS binary for testing on a Mac. See the script for its setup.
 build-macos *args:

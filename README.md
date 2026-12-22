@@ -143,38 +143,17 @@ shapes are in [schemas/hear-v1.schema.json](schemas/hear-v1.schema.json).
 
 ## Platform support
 
-| Platform | Default output | One app |
+| Platform | Recording | One app |
 |---|---|---|
-| Linux with PipeWire | Tested on Ubuntu 24.04, Debian 12 and 13 with virtual outputs | Tested on the same systems |
-| macOS 14.2 or later | Tested on macOS 27.2 with Apple silicon | Tested on macOS 27.2 with Apple silicon, default output only |
-| Windows 10 version 2004 or later | Capture untested | Needs Windows 11 or Server 2022. Starts and stops on Server 2025, sound and isolation untested |
+| Linux with PipeWire 0.3.65 or later | Tested | Tested |
+| macOS 14.2 or later | Tested on macOS 27.2 with Apple silicon | Tested, default output only |
+| Windows 10 version 2004 or later | Untested | Needs Windows 11 or Server 2022, untested |
 
-| Platform | `hear now` |
-|---|---|
-| Linux | Tested on Ubuntu 24.04 with mpv and with simulated players, among them Spotify's metadata |
-| macOS | Spotify tested while paused on macOS 27.2 with Apple silicon, every other state with a simulated player. Music untested |
-| Windows 10 version 1809 or later | Tested on Windows Server 2025 with simulated players. While one hangs, none can be asked |
+[Tested systems](docs/src/content/docs/support.md) lists the exact systems,
+permissions, commands and players that were tried, the limits of each system, and
+what nobody has verified yet.
 
 FFmpeg and ffprobe are looked for only by the commands that need them.
-
-### Linux
-
-hear needs glibc 2.34 and, to record, PipeWire 0.3.65 with a session manager such
-as WirePlumber. Ubuntu 22.10, Debian 12 and later have them. PipeWire is looked
-for when you record, so everything else works without it, also on Ubuntu 22.04.
-The ARM64 binary was tested under emulation on Debian 12.
-
-- Recording changes nothing for others: other programs keep playing to the same
-  outputs without a click.
-- One application in Flatpak, or in another sandbox with its own process IDs,
-  cannot be recorded alone. hear says so. Record the output instead.
-- On an output with more than two channels, recording one application takes only
-  its front left and right channels. Recording the output takes all of them.
-- hear trusts the process ID that an application reports to PipeWire. A program
-  that reports a false one is recorded as the other.
-- A patchbay such as Helvum can link more sources to a running recording.
-- Before PipeWire 0.3.76, a mute or volume set on hear in a mixer also applies to
-  later recordings.
 
 ## Development
 

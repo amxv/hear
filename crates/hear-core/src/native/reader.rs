@@ -20,8 +20,14 @@ pub(super) const QUEUED_BLOCKS: usize = 200;
 const IDLE_AFTER: Duration = Duration::from_millis(200);
 /// Idle time left undelivered for audio that is already on its way.
 const IDLE_MARGIN: Duration = Duration::from_millis(50);
-/// How often an idle target is checked.
+/// How often a quiet target is checked at first. A check asks the system about
+/// every running process, so the longer the target is quiet, the rarer they get.
+/// Silence waits for them, so none comes later than this or [`PATIENCE`] says.
 const CHECK_INTERVAL: Duration = Duration::from_millis(250);
+/// The longest time between two checks.
+pub(super) const LONGEST_INTERVAL: Duration = Duration::from_secs(1);
+/// The part of the quiet time so far that may pass until the next check.
+const PATIENCE: u32 = 8;
 /// How long a target may look busy without delivering anything. A player that
 /// has just started needs a moment.
 const DOUBT_LIMIT: Duration = Duration::from_millis(500);
@@ -225,6 +231,15 @@ impl Idle {
         }
     }
 
+    /// How long the next check may wait. A target in doubt is soon asked again.
+    fn interval(&self, now: Instant) -> Duration {
+        if self.doubted.is_some() {
+            return CHECK_INTERVAL;
+        }
+        let quiet = now.saturating_duration_since(self.last_sound);
+        (quiet / PATIENCE).clamp(CHECK_INTERVAL, LONGEST_INTERVAL)
+    }
+
     /// Frames missing between `position` and the clock at `moment`.
     fn behind(&self, moment: Instant, position: u64) -> u64 {
         let elapsed = moment.saturating_duration_since(self.origin);
@@ -297,7 +312,7 @@ impl Idle {
             return Ok(Confirmed::default());
         }
         if self.pending.is_none() && now >= self.next_check {
-            self.next_check = now + CHECK_INTERVAL;
+            self.next_check = now + self.interval(now);
             let (sender, answer) = sync_channel(1);
             let check = Arc::clone(&self.check);
             let asked = Arc::new(());
@@ -659,6 +674,21 @@ mod tests {
     fn a_break_after_a_stall_is_a_loss() {
         let messages = run(Stalled { reads: 0 }, 700, Arc::new(|_| Ok(())));
         assert_eq!(unknown_losses(&messages), [100]);
+    }
+
+    #[test]
+    fn checks_get_rarer_the_longer_a_target_is_quiet() {
+        let mut idle = Idle::new(1000, Arc::new(|_| Ok(())));
+        let after = |idle: &Idle, seconds| {
+            let interval = idle.interval(idle.last_sound + Duration::from_secs(seconds));
+            interval.as_millis()
+        };
+        assert_eq!(
+            [0, 2, 4, 8, 600].map(|s| after(&idle, s)),
+            [250, 250, 500, 1000, 1000]
+        );
+        idle.doubted = Some(Instant::now());
+        assert_eq!(after(&idle, 600), 250);
     }
 
     #[test]

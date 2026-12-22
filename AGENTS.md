@@ -48,7 +48,11 @@ where things live, the contracts to preserve and how to verify a change.
   `windows_targets.py` runs on any Windows machine and lists what it could not
   verify without an audio output. The `macos` files play quiet tones on a Mac that
   someone uses. The `players` files test `hear now` with players of their own.
-- `scripts/bench/`: measurements to repeat on one machine.
+  `workflow.py` walks through all that an agent does, from `hear apps` to a clip.
+  `watch_soak.py` compares a long watch with what played, frame by frame. Both run
+  on Linux and on a Mac.
+- `scripts/bench/`: measurements to repeat on one machine. `live.py` measures how fast
+  live commands react and what they use, `cuts.py` compares ways to cut.
 - `docs/`: a separate Astro/ZueDocs workspace with its own Bun lockfile.
 - `hear.ts`, `mac.ts`, `audio.ts`, `audio.test.ts`, `package.json`, `bun.lock`:
   the previous CLI, kept only until the Rust one is installed. Do not extend or
@@ -109,10 +113,15 @@ where things live, the contracts to preserve and how to verify a change.
   answer. On Linux the library waits for ever for a PipeWire server that hangs.
 - Sound that hear missed because it was held up is a loss, at its place and with its
   length. On PipeWire hear finds it itself, from the time in every packet.
-- Silence can reach a command late, on macOS up to about four seconds after a
-  sound. Limits and results count frames, never the time of arrival. The one limit
-  on the clock is the stall limit in `live.rs`, and the macOS adapter does not
-  compile if it could hold silence longer.
+- Silence can reach a command late: up to a second when the target has been quiet for
+  long, on macOS up to about four seconds after a sound. Limits and results count
+  frames, never the time of arrival. The one limit on the clock is the stall limit in
+  `live.rs`, and the macOS adapter does not compile if it could hold silence longer.
+- The library reads every process of the machine to tell whether one application
+  plays. That is most of what waiting on a quiet application costs, so checks get
+  rarer the longer it is quiet. Silence still waits for the next check. On macOS the
+  library also looks 20 times a second for an application that has not used audio
+  yet, which costs about 3 % of a core and cannot be changed from outside.
 - An application is one process and its children, pinned by process ID and start
   time. A name must match exactly one running application.
 - A recording is complete or it does not exist. Files are staged privately and

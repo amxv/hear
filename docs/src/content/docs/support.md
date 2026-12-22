@@ -1,0 +1,86 @@
+---
+title: Tested systems
+description: Where hear was tried, what worked and what nobody has verified yet.
+order: 3
+category: Reference
+summary: Systems, permissions and limits, with everything unverified named.
+---
+
+This page describes development builds of hear 0.1.0 as of December 2026. **Tested** means that someone ran the program there and compared the result with sound of known content. **Unverified** means that nobody has, so it may work or not. Nothing here is inferred from another system.
+
+## Recording and live sound
+
+| System | What is recorded | State | Tried on |
+|---|---|---|---|
+| macOS 14.2 or later | Default output, `--device` | Tested | macOS 27.2 on Apple silicon, built-in speakers and one display |
+| | One application | Tested, on the default output only | The same. Another playing application was more than 140 dB down |
+| | On an Intel Mac | Unverified | The Intel build recorded under Rosetta only |
+| | macOS 14.2 to 26 | Unverified | |
+| Linux, PipeWire 0.3.65 or later | Default output, `--device` | Tested | Ubuntu 24.04, Debian 12 and 13 on x86-64, with virtual outputs |
+| | One application | Tested | The same. Another playing application was more than 170 dB down |
+| | On ARM64 | Unverified on real hardware | Debian 12 under emulation |
+| Windows 10 version 2004 or later | Default output, `--device` | Unverified | |
+| Windows 11, Server 2022 or later | One application | Unverified | On Windows Server 2025 recording a silent program starts, stops and notices its exit. No sound was ever recorded |
+| Older Windows | One application | Refused as `unsupported` | By a unit test only |
+
+On Linux no real sound card and no full desktop session was used. Recording from Bluetooth, HDMI and USB outputs is unverified on every system, and so is an output that is unplugged by hand. Outputs that disappeared were simulated on macOS and Linux.
+
+## Commands
+
+| Commands | macOS | Linux | Windows |
+|---|---|---|---|
+| `record`, `devices`, `apps` | Tested | Tested | Listing tested without an output, recording unverified |
+| `wait`, `record --until-silence`, `assert`, `monitor`, `stream` | Tested with one application | Tested | Tested with a simulated source |
+| `watch`, `last`, `status`, `stop` | Tested with one application, for 30 minutes | Tested, for 30 minutes | Tested with a simulated source and a silent program |
+| A second user who tries to reach a watch | Unverified | Tested, refused | Unverified |
+| `info`, `cut`, `convert` | Tested with FFmpeg 7.1 | Tested with FFmpeg 6.1 | Tested on Windows Server 2025 |
+
+## Permissions
+
+| System | State | Result |
+|---|---|---|
+| macOS | System audio recording allowed for the app that runs hear | Everything records |
+| | Only screen recording allowed | Outputs record. `--app` and `--pid` fail with `access_denied` |
+| | Refused | `access_denied` before `ready` |
+| | Prompt not answered | `access_denied` after 60 seconds. Ctrl-C ends the wait |
+| | Withdrawn while recording | Unverified |
+| | Over SSH | Unverified |
+| Linux | PipeWire refuses the user | `access_denied` |
+| Windows | The application runs as administrator, hear does not | Unverified |
+
+## Media players
+
+What `hear now` was tried with:
+
+| System | Tested | Unverified |
+|---|---|---|
+| macOS | Spotify while paused. Every other state with a simulated player | Music, Spotify while playing, a refused prompt |
+| Linux | mpv, and simulated players with Spotify's metadata | Spotify itself, browsers, players in Flatpak |
+| Windows | Simulated players on Windows Server 2025 | Every real player, a refusal |
+
+## Limits on every system
+
+- A recording stays on the output that it started with. If a player moves to another one, for example because you plug in headphones, the recording goes on and that player is missing from it. On a Mac, recording one application ends with an error instead.
+- An application is one process and its children. A browser is recorded as a whole, not one tab.
+- hear never records a microphone.
+
+## Limits on macOS
+
+- An application is recorded on the default output only.
+- Outputs at other rates than 48 kHz or with more than two channels are unverified.
+- When recording begins, macOS can take about 0.2 seconds to let an application begin to play.
+- A sound shorter than about three seconds that an application plays on another output can go unnoticed.
+
+## Limits on Linux
+
+- hear needs glibc 2.34 and, to record, PipeWire 0.3.65 with a session manager such as WirePlumber. Ubuntu 22.10, Debian 12 and later have them. PipeWire is looked for only when you record, so everything else also works on Ubuntu 22.04. Other session managers are unverified, and a PulseAudio server without PipeWire is not supported.
+- One application in Flatpak, or in another sandbox with its own process IDs, cannot be recorded alone. hear says so. Record the output instead. This was tested with an imitated sandbox.
+- On an output with more than two channels, recording one application takes only its front left and right channels. Recording the output takes all of them.
+- hear trusts the process ID that an application reports to PipeWire. A program that reports a false one is recorded as the other.
+- A patchbay such as Helvum can link more sources to a running recording.
+- Before PipeWire 0.3.76, a mute or volume set on hear in a mixer also applies to later recordings.
+
+## Limits on Windows
+
+- When the audio service stops or restarts, a recording ends with `broken_source`.
+- While one media player hangs, Windows answers no question about any player, and `hear now` fails with `timeout`.

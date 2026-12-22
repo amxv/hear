@@ -142,9 +142,8 @@ pub(super) fn idle_check(alive: Alive, process: Option<u32>) -> Check {
 
 /// Whether a process or one of its children plays now.
 fn plays(root: u32) -> Result<bool> {
-    let playing = playing()?;
-    let processes = Processes::now();
-    Ok(playing.iter().any(|&pid| processes.descends(pid, root)))
+    let parent = |pid| process(pid).map(|process| process.parent);
+    Ok(playing()?.iter().any(|&pid| descends(pid, root, parent)))
 }
 
 /// The processes that play now, by the IDs they report.
@@ -180,16 +179,22 @@ impl Processes {
     }
 
     fn descends(&self, pid: u32, root: u32) -> bool {
-        let mut seen = BTreeSet::new();
-        let mut current = Some(pid);
-        while let Some(pid) = current.filter(|&pid| pid > 1 && seen.insert(pid)) {
-            if pid == root {
-                return true;
-            }
-            current = self.0.get(&pid).map(|process| process.parent);
-        }
-        false
+        descends(pid, root, |pid| {
+            self.0.get(&pid).map(|process| process.parent)
+        })
     }
+}
+
+fn descends(pid: u32, root: u32, parent: impl Fn(u32) -> Option<u32>) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut current = Some(pid);
+    while let Some(pid) = current.filter(|&pid| pid > 1 && seen.insert(pid)) {
+        if pid == root {
+            return true;
+        }
+        current = parent(pid);
+    }
+    false
 }
 
 fn process(pid: u32) -> Option<Process> {

@@ -14,7 +14,7 @@ use capture::{
     PermissionKind, PermissionState,
 };
 
-use super::reader::{Alive, Check, broken};
+use super::reader::{Alive, Check, LONGEST_INTERVAL, broken};
 use super::{OPEN_LIMIT, audio_error, backends, discovery, request};
 use crate::error::{ErrorCode, HearError, Result};
 use crate::live::STALL_DEADLINE;
@@ -41,8 +41,16 @@ const LINGER_TIME: Duration = Duration::from_secs(3);
 const PROBE_LIMIT: Duration = Duration::from_secs(1);
 /// Silence that waits longer than this for a check would look like a source that
 /// stopped. Half a second is left for the check itself.
-const _: () =
-    assert!(LINGER_TIME.as_millis() + PROBE_LIMIT.as_millis() + 500 < STALL_DEADLINE.as_millis());
+const _: () = {
+    let after_sound = LINGER_TIME.as_millis();
+    let later = LONGEST_INTERVAL.as_millis() + SETTLE_TIME.as_millis();
+    let start = if after_sound > later {
+        after_sound
+    } else {
+        later
+    };
+    assert!(start + PROBE_LIMIT.as_millis() + 500 < STALL_DEADLINE.as_millis());
+};
 /// How long a new tap vouches for the zeros of an application that plays on.
 const TRUST: Duration = Duration::from_secs(30);
 

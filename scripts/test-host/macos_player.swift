@@ -3,6 +3,8 @@
 //   play STEP...    Plays steps in order, each printed as it starts:
 //                     device=UID    use this output, not the default
 //                     tone=HZ,SECS  a quiet sine
+//                     loop=PATH     the PCM16 mono samples in a file, again and
+//                                   again until the player is killed
 //                     zero=SECS     run the output with digital silence
 //                     rest=SECS     stop the output, as a quiet application does
 //                     line=1        the same until a line arrives on stdin
@@ -63,6 +65,18 @@ func text(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> S
 final class Voice {
     var frequency = 0.0
     var phase = 0.0
+    /// Played instead of the sine, if there are any.
+    var samples: [Int16] = []
+    var position = 0
+
+    func next() -> Float {
+        if !samples.isEmpty {
+            defer { position = (position + 1) % samples.count }
+            return Float(samples[position]) / 32768
+        }
+        defer { phase += 2 * .pi * frequency / rate }
+        return frequency > 0 ? Float(sin(phase) * amplitude) : 0
+    }
 }
 
 let voice = Voice()
@@ -82,8 +96,7 @@ func openQueue(_ device: String?) -> AudioQueueRef {
                 let samples = buffer.pointee.mAudioData.assumingMemoryBound(to: Float.self)
                 let frames = Int(buffer.pointee.mAudioDataBytesCapacity) / 8
                 for frame in 0..<frames {
-                    let value = voice.frequency > 0 ? Float(sin(voice.phase) * amplitude) : 0
-                    voice.phase += 2 * .pi * voice.frequency / rate
+                    let value = voice.next()
                     samples[frame * 2] = value
                     samples[frame * 2 + 1] = value
                 }
@@ -115,7 +128,11 @@ func play(_ steps: [String]) {
         case "line":
             say(step)
             _ = readLine()
-        case "tone", "zero":
+        case "tone", "zero", "loop":
+            if parts[0] == "loop" {
+                guard let data = FileManager.default.contents(atPath: parts[1]) else { fail("cannot read \(parts[1])") }
+                voice.samples = data.withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+            }
             voice.frequency = parts[0] == "tone" ? values[0] : 0
             voice.phase = 0
             let queue = openQueue(device)
@@ -126,8 +143,7 @@ func play(_ steps: [String]) {
                 let samples = buffer!.pointee.mAudioData.assumingMemoryBound(to: Float.self)
                 let frames = Int(rate * 0.02)
                 for frame in 0..<frames {
-                    let value = voice.frequency > 0 ? Float(sin(voice.phase) * amplitude) : 0
-                    voice.phase += 2 * .pi * voice.frequency / rate
+                    let value = voice.next()
                     samples[frame * 2] = value
                     samples[frame * 2 + 1] = value
                 }
@@ -136,7 +152,7 @@ func play(_ steps: [String]) {
             }
             expect(AudioQueueStart(queue, nil), "start")
             say(step)
-            Thread.sleep(forTimeInterval: values.last!)
+            Thread.sleep(forTimeInterval: values.last ?? .infinity)
             AudioQueueDispose(queue, true)
         default:
             fail("unknown step \(step)")

@@ -92,4 +92,4 @@ The exit status is 0 if the statement is true and 3 if it is false. Any other st
 
 Every failure prints what went wrong and what to do next. The most common one is a recording of pure silence: check that something is playing on the default output. On a Mac, an `access_denied` error means that your terminal may not record system audio, and the hint says where to allow it.
 
-On Linux, recording needs PipeWire 0.3.65 or later, which Ubuntu 22.10 and Debian 12 were the first to include. An application installed with Flatpak cannot be recorded alone, so record the output it plays to.
+On Linux, recording needs PipeWire 0.3.65 or later, which Ubuntu 22.10 and Debian 12 were the first to include. An application installed with Flatpak cannot be recorded alone, so record the output it plays to. [Tested systems](/docs/support) lists what was tried on each system and what nobody has verified yet.
