@@ -17,7 +17,8 @@ const CREATE_NEW_CONSOLE: u32 = 0x10;
 const CTRL_C: &str = "0";
 const CTRL_BREAK: &str = "1";
 
-/// Sends event KIND to the console of process PID.
+/// Says when it is ready, then reads a process ID and sends event KIND to the
+/// console of that process.
 const SEND: &str = r#"
 Add-Type -Namespace Win -Name Console -MemberDefinition @'
 [DllImport("kernel32.dll", SetLastError = true)] public static extern bool FreeConsole();
@@ -25,8 +26,10 @@ Add-Type -Namespace Win -Name Console -MemberDefinition @'
 [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add);
 [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GenerateConsoleCtrlEvent(uint kind, uint group);
 '@
+[Console]::Out.WriteLine('ready')
+$target = [uint32][Console]::In.ReadLine()
 [void][Win.Console]::FreeConsole()
-if (-not [Win.Console]::AttachConsole(PID)) { exit 7 }
+if (-not [Win.Console]::AttachConsole($target)) { exit 7 }
 [void][Win.Console]::SetConsoleCtrlHandler([IntPtr]::Zero, $true)
 [void][Win.Console]::GenerateConsoleCtrlEvent(KIND, 0)
 "#;
@@ -42,16 +45,29 @@ fn start(sandbox: &Sandbox, source: &str, args: &[&str]) -> Child {
         .unwrap()
 }
 
-fn send(child: &Child, kind: &str) {
-    let script = SEND
-        .replace("PID", &child.id().to_string())
-        .replace("KIND", kind);
-    // Ctrl-Break may end the sender too, so its status says nothing.
-    let sender = Command::new("powershell")
-        .args(["-NoProfile", "-Command", &script])
-        .output()
+/// Starts a program that can send a console event. That takes seconds on a busy
+/// machine, and some commands end by themselves after five, so do it first.
+fn sender(kind: &str) -> Child {
+    let mut sender = Command::new("powershell")
+        .args(["-NoProfile", "-Command", &SEND.replace("KIND", kind)])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
         .unwrap();
-    assert_ne!(sender.status.code(), Some(7), "no console to attach to");
+    let mut ready = String::new();
+    let mut lines = BufReader::new(sender.stdout.as_mut().unwrap());
+    lines.read_line(&mut ready).unwrap();
+    assert_eq!(ready.trim(), "ready");
+    sender
+}
+
+fn send(mut sender: Child, child: &Child) {
+    let mut input = sender.stdin.take().unwrap();
+    writeln!(input, "{}", child.id()).unwrap();
+    drop(input);
+    // Ctrl-Break may end the sender too, so its status says nothing.
+    let status = sender.wait().unwrap();
+    assert_ne!(status.code(), Some(7), "no console to attach to");
 }
 
 /// The exit status and standard error of a child that must end soon.
@@ -83,11 +99,12 @@ fn console_interrupts_save_nothing() {
         (&["monitor", "--json"], CTRL_C),
         (&["watch", "--events"], CTRL_C),
     ] {
+        let sender = sender(kind);
         let mut child = start(&sandbox, "wave=ramp,pace=realtime", args);
         let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
         let ready = parse("event", &lines.next().unwrap().unwrap());
         assert_eq!(ready["event"], "ready");
-        send(&child, kind);
+        send(sender, &child);
         let last = parse("event", &lines.last().unwrap().unwrap());
         assert_eq!(last["code"], "interrupted", "{args:?} {last}");
         assert_eq!(end(child), (Some(130), String::new()), "{args:?}");
@@ -104,10 +121,11 @@ fn interrupts_end_commands_that_nobody_reads() {
         (&["stream"][..], "wave=ramp,pace=realtime"),
         (&["monitor", "--json"], "wave=ramp"),
     ] {
+        let sender = sender(CTRL_C);
         let mut child = start(&sandbox, source, args);
         let unread = child.stdout.take().unwrap();
         std::thread::sleep(Duration::from_millis(1000));
-        send(&child, CTRL_C);
+        send(sender, &child);
         let (status, stderr) = end(child);
         assert_eq!(status, Some(130), "{args:?} {stderr}");
         assert!(stderr.starts_with("hear: Interrupted"), "{stderr}");
