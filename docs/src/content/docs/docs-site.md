@@ -1,78 +1,28 @@
 ---
 title: Docs site maintenance
-description: Maintain the Astro/ZueDocs site without mixing JavaScript tooling into the Rust root.
-order: 5
+description: How this site is checked and deployed.
+order: 7
 category: Distribution
-summary: The docs workspace boundary, checks, and Vercel behavior.
+summary: The docs workspace, its checks and why only docs changes deploy it.
 ---
 
-## Workspace boundary
+For maintainers. The site is a separate Astro and [ZueDocs](https://github.com/amxv/zuedocs) workspace in `docs/` with its own Bun lockfile. The rest of the repository is Rust and needs no JavaScript.
 
-Everything required by the web app lives in `docs/`:
-
-```text
-docs/package.json
-docs/bun.lock
-docs/astro.config.mjs
-docs/vercel.json
-docs/scripts/
-docs/src/
-```
-
-The repository root intentionally has no Node package or Astro configuration.
-
-## Development
+## Checks
 
 ```bash
 just docs-install
 just docs-dev
-```
-
-## Validation
-
-```bash
 just docs-test
 just docs-check
 ```
 
-Astro check is sufficient locally; GitHub Actions builds and packages the
-production site before deploying to Vercel.
+`docs-check` is enough before a commit. GitHub Actions makes the production build. `docs-test` checks the deployment rules below.
 
-## Vercel
+## Deployment
 
-Set the Vercel project Root Directory to `docs` and connect its GitHub repo,
-but keep `git.deploymentEnabled: false` in the committed `vercel.json`. The
-project should use framework `astro`, install command
-`bun install --frozen-lockfile`, build command `bun run build`, and output `dist`.
-New Vercel projects can otherwise default to repository root `.`.
+`.github/workflows/docs.yml` deploys to Vercel when a push to `main` changes `docs/**`, and never otherwise. `git.deploymentEnabled: false` in `docs/vercel.json` keeps Vercel from deploying every push as well, because each one counts against a daily quota. For the same reason `scripts/should-build.mjs` is not used as an ignored build step: Vercel counts those too.
 
-For a custom **subdomain**, pass the project explicitly when attaching it:
+The workflow builds the site inside `docs/` and copies the result to `.vercel/output` in the repository root, where it runs Vercel. The project's root directory is `docs`, and Vercel would look for `docs/docs` if it ran inside it.
 
-```bash
-vercel domains add <subdomain.example.com> <project-name> --scope <team>
-vercel domains verify <subdomain.example.com> --project <project-name> --scope <team> --json
-```
-
-Use the exact DNS record in `recommended.records` for Cloudflare, with proxying
-disabled, and verify again. `vercel domains inspect` can describe the parent
-zone rather than the subdomain's actual record requirements.
-
-The `.github/workflows/docs.yml` workflow responds to `docs/**` changes on
-`main`, validates Astro, and deploys with the Vercel CLI. Rust-only, Swift-only,
-and Cargo changes never request a Vercel deployment, so they cannot use its
-daily deployment quota through this pipeline.
-
-After linking `docs/` to Vercel, run `just vercel-provision` in the generated
-repository **before** `just bootstrap-clean`. It mints a project-scoped CI
-token using the existing Vercel CLI login (or macOS Keychain as a fallback),
-stores `VERCEL_TOKEN` in Actions secrets and the two non-sensitive IDs in
-Actions variables. The GitHub workflow builds and deploys Astro's static
-output with `--prebuilt`, avoiding broad settings calls that may fail with
-restricted tokens. The workflow builds inside `docs/`, then copies the prebuilt
-bundle to repository-root `.vercel/output` and invokes Vercel from that root.
-Do not call Vercel from `docs/`: the configured Root Directory `docs` would be
-resolved twice. Agents use only `just docs-check` for local Astro
-validation. `just docs-test` validates both the GitHub path
-filter and the retained local Git diff helper `docs/scripts/should-build.mjs`.
-It is deliberately **not** wired to `ignoreCommand`, because a canceled
-Vercel Ignored Build Step still counts toward deployment quotas.
+The workflow needs the secret `VERCEL_TOKEN` and the variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. Once `docs/` is linked to a Vercel project, `just vercel-provision` creates them, with a token that is limited to this project. Without them the deployment fails.

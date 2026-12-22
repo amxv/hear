@@ -337,6 +337,43 @@ fn interrupts_save_nothing() {
     }
 }
 
+/// The npm package runs hear through a launcher that passes on no signal.
+#[test]
+#[cfg(unix)]
+fn a_killed_npm_launcher_ends_the_recording() {
+    let sandbox = Sandbox::new();
+    let package = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let program = package.path().join(".bin_real/hear");
+    std::fs::create_dir(program.parent().unwrap()).unwrap();
+    std::fs::hard_link(env!("CARGO_BIN_EXE_hear"), &program).unwrap();
+
+    let mut launcher = std::process::Command::new("sh")
+        .args(["-c", "\"$0\" 60 --events; exit $?"])
+        .arg(&program)
+        .current_dir(sandbox.path(""))
+        .env("TMPDIR", sandbox.path(""))
+        .env("HEAR_TEST_SOURCE", "pace=realtime")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(launcher.stdout.take().unwrap()).lines();
+    assert_eq!(
+        parse("event", &lines.next().unwrap().unwrap())["event"],
+        "ready"
+    );
+    // Long enough for hear to look for its launcher a few times.
+    std::thread::sleep(Duration::from_millis(700));
+    launcher.kill().unwrap();
+    launcher.wait().unwrap();
+    let killed = Instant::now();
+    let last = parse("event", &lines.next().unwrap().unwrap());
+    assert_eq!(last["code"], "interrupted");
+    // The pipe closes when hear itself has ended.
+    assert!(lines.next().is_none());
+    assert!(killed.elapsed() < Duration::from_secs(1));
+    assert!(sandbox.files().is_empty());
+}
+
 /// Twenty minutes split into 9, 9 and 2 minute files with every frame intact,
 /// plus the exact frames around the first split.
 #[test]

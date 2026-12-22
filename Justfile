@@ -45,6 +45,7 @@ linux-smoke: build-release
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_isolation.py "$PWD/target/release/hear"
     scripts/test-host/linux-session.sh python3 scripts/test-host/linux_players.py "$PWD/target/release/hear"
     scripts/test-host/linux-session.sh python3 scripts/test-host/workflow.py "$PWD/target/release/hear"
+    scripts/test-host/linux-session.sh python3 scripts/test-host/examples.py "$PWD/target/release/hear"
 
 # Measure the live commands and a watch of 30 minutes on Linux. Takes about 45 minutes.
 linux-bench: build-release
@@ -78,6 +79,10 @@ docs-build:
 
 docs-test:
     cd docs && bun run test:vercel
+
+# Check the archives and npm package in a directory, such as a downloaded release.
+check-release directory:
+    python3 scripts/check_release.py "{{ directory }}"
 
 dist-plan:
     dist plan

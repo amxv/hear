@@ -19,6 +19,14 @@ const proofPoints = [
     body: "Name an application to record it alone. It can start playing long after hear starts listening."
   },
   {
+    title: "Answers about sound",
+    body: "Wait until a sound begins, record until it ends, or check that something is audible and nothing clips. An uncertain answer is an error."
+  },
+  {
+    title: "The last minute, if you want it",
+    body: "Leave hear watch open and save what you just heard. The history stays in memory and ends with the command."
+  },
+  {
     title: "Sized for listening models",
     body: "Long recordings become consecutive files under 50 MiB each, with every sample kept."
   },
@@ -45,11 +53,11 @@ const proofPoints = [
       <h1>Record what your computer is playing.</h1>
       <p class="hero__lede">
         hear saves computer sound from a terminal or an agent, and tells you exactly what it
-        captured. It is in development and has no release yet.
+        captured. It can wait for a sound, check it, and keep what you just heard.
       </p>
       <div class="hero__actions">
-        <a class="button button--solid" href="/docs/quickstart">Quickstart</a>
-        <a class="button button--ghost" href="/docs">Browse docs</a>
+        <a class="button button--solid" href="/docs/install">Install</a>
+        <a class="button button--ghost" href="/docs/quickstart">Quickstart</a>
       </div>
     </div>
     <aside class="hero__panel">
@@ -57,8 +65,9 @@ const proofPoints = [
       <div class="hero__terminal">
         <span>$ hear 5</span>
         <span>$ hear 5 --app Music</span>
+        <span>$ hear wait --app Music</span>
+        <span>$ hear assert take.wav --no-clipping</span>
         <span>$ hear cut mix.flac 1:05 1:12 hook.mp3</span>
-        <span>$ hear 3 --events</span>
       </div>
     </aside>
   </section>

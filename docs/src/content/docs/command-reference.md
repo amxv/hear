@@ -1,7 +1,7 @@
 ---
 title: Command reference
 description: Commands, options, machine output and exit statuses.
-order: 2
+order: 4
 category: Reference
 summary: Every command hear has today and what it prints.
 ---
@@ -29,9 +29,9 @@ hear record [OPTIONS] --until-silence SECONDS [OUTPUT]
 | `--timeout SECONDS` | With `--until-silence`, give up after this time. The default is 60. |
 | `--threshold-db DBFS` | With `--until-silence`, the level above which [sound](#sound-quiet-and-clipping) begins. The default is -50. |
 
-Without `OUTPUT`, recordings longer than 9 minutes (4.5 minutes in stereo) are split into consecutive files with no missing audio.
+Without `OUTPUT`, the recording goes to the temporary directory as `hear-*.wav`, and one longer than 9 minutes (4.5 minutes in stereo) is split into consecutive files with no missing audio. hear never deletes a recording.
 
-An application can be chosen before it plays. The time until it does is silence in the file, and the recording ends on schedule. The name must match exactly one running application, in any letter case. If two match, the error lists their process IDs. When the application exits, the recording ends with `target_lost` and nothing is saved.
+An application can be chosen before it plays. The time until it does is silence in the file, and the recording ends on schedule. The name must match exactly one running application, in any letter case. If two match, the error lists their process IDs. When the application exits, the recording ends with `target_lost` and nothing is saved. On Linux, an application that opened its audio paused and never played, such as `mpv --pause`, cannot be recorded until it plays.
 
 With `--until-silence`, the file starts 250 ms before the sound, or at the beginning if there is less than that, and ends with the silence you asked for. The timeout covers all of it: if the silence is not complete by then, nothing is saved, and the error says whether and when sound began. Pauses shorter than the silence stay in the recording.
 
@@ -74,7 +74,7 @@ With `--json`, every line is an event: `ready` first, then `level`, `sound`, `qu
 hear stream [--format f32le] [--device ID | --app NAME | --pid PID]
 ```
 
-Writes raw samples to a pipe for your own program: 48,000 Hz stereo as interleaved little-endian 32-bit floats, 8 bytes per frame, with no header. A mono source is on both channels. The first bytes arrive once hear is listening, and silence is sent as zeros.
+Writes raw samples to a pipe for your own program: 48,000 Hz stereo as interleaved little-endian 32-bit floats, 8 bytes per frame, with no header. A mono source is on both channels. There is no `ready` event: the first bytes arrive once hear is listening. Silence is sent as zeros.
 
 Closing the pipe ends hear with status 0. Raw samples cannot mark a gap, so lost audio ends the stream with an error, as does a reader that takes nothing for 5 seconds.
 
@@ -98,7 +98,9 @@ Listens and keeps the last 60 seconds in memory, or as much as `--buffer` says, 
 - If audio is lost, everything before the gap is discarded, so saved sound never hides one. With `--events` the loss is reported.
 - If the application or output goes away, the watch ends with an error.
 - With `--events` it ends, with status 0, as soon as the program that reads its output closes the pipe or exits. A crashed script or agent leaves no recorder behind. On Windows this takes up to a second, and event lines can start with spaces, which JSON allows.
-- Without `--events` nothing depends on a reader. Start it that way, in the background if you like, when the watch should outlive the program that starts it, then follow it with `hear status` and end it with `hear stop`. Closing the terminal it runs in ends it.
+- Without `--events` nothing depends on a reader. Start it that way, in the background if you like, when the watch should outlive the program that starts it, then follow it with `hear status` and end it with `hear stop`. Closing the terminal it runs in ends it, also if it was started with `nohup`.
+
+Commands reach the watch through a folder that belongs to you alone: `$XDG_RUNTIME_DIR/hear` or `/run/user/UID/hear` on Linux, `~/Library/Application Support/hear` on a Mac and `%LOCALAPPDATA%\hear` on Windows. The empty file `watch.lock` stays there between watches.
 
 The history takes 11 MiB of memory per minute. Of a source with more than two channels, it keeps the first two.
 
@@ -173,7 +175,7 @@ On a Mac, the first question to each player makes macOS ask whether the app that
 hear info FILE [--json]
 ```
 
-Shows the length, size, format and tags of the first audio stream in a file. The exact number of frames is known for lossless audio only.
+Shows the length, size, format and tags of the first audio stream in a file. The exact number of frames is known for lossless audio only. For other formats `frames` is `null`.
 
 ## hear cut
 
@@ -187,7 +189,7 @@ Saves one part of a file, or up to eight in one command. Times are seconds or `[
 - A part that reaches past the end of the file is shorter, and the reported length says so. A part that starts after the end is an error.
 - Nothing is saved until every part is complete. If another program creates one of the outputs in the last moment, its file stays and the error lists what was saved before.
 - Cuts from compressed files start on the exact sample, except WebM, which can be up to 8 ms early.
-- If FFmpeg reports damage in the file, the result has a `warning`.
+- If FFmpeg reports damage in the file, the result has its complaint as `warning`, and `hear convert` does the same. FFmpeg does not notice every damage, for example in some FLAC files.
 
 ## hear convert
 

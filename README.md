@@ -11,22 +11,39 @@ hear wait --app Music     # wait until an application makes a sound
 hear cut mix.flac 1:05 1:12 hook.wav
 ```
 
-hear is being rebuilt as a native Rust program and has no release yet. Today it
-records outputs and applications, watches and tests live sound, keeps what you
-just heard, asks media players for their track, and cuts and converts files.
+It records outputs and single applications, waits for and tests live sound, keeps
+what you just heard, and cuts and converts files. Everything happens on your
+computer: hear opens no microphone, sends nothing anywhere and runs only while a
+command runs.
+
+## Install
+
+```sh
+npm install --global @amxv/hear
+hear --version
+```
+
+Or unpack the archive for your system from the
+[releases](https://github.com/amxv/hear/releases) and put `hear` on your `PATH`. It
+is one program that needs no Node, Bun or other runtime. Recording to WAV works
+right away. Other formats, and cutting, converting and testing files, use
+[FFmpeg](https://ffmpeg.org) if it is installed. On a Mac, first allow your terminal
+to [record system audio](#permission-on-a-mac).
+
+The [installation page](https://github.com/amxv/hear/blob/main/docs/src/content/docs/install.md)
+has the requirements of each system, checksums and updates.
 
 ## Recording
 
 Recordings run from 0.01 to 1200 seconds, in seconds or `[HH:]MM:SS`. They are
 48 kHz PCM16 WAV, mono unless you pass `--stereo`. No other program is needed.
-Name an output such as `take.mp3` to record in another format through
-[FFmpeg](https://ffmpeg.org).
+Name an output such as `take.mp3` to record in another format through FFmpeg.
 
 Without an output path, files go to the temporary directory, readable only by
-you, and stay there until you remove them. Recordings longer than 9 minutes
-(4.5 minutes in stereo) are split into consecutive files, each under 50 MiB, so
-an audio-capable model can open every one. A path you name always gets one file.
-hear never replaces an existing file.
+you. hear never deletes a recording, so remove what you no longer need. One longer
+than 9 minutes (4.5 minutes in stereo) is split into consecutive files, each under
+50 MiB, so an audio-capable model can open every one. A path you name always gets
+one file, and an existing file is never replaced.
 
 A recording stays on the output that was the default when it started. It either
 finishes completely or saves nothing. Silence, lost audio, a removed output and
@@ -39,7 +56,7 @@ hear devices              # outputs and their IDs
 hear apps                 # applications using audio
 hear 5 --device ID
 hear 5 --app Music
-hear 5 --pid 4217
+hear 5 --pid 4217          # a process and its children
 ```
 
 `--app` and `--pid` record one application with its child processes and nothing
@@ -74,8 +91,8 @@ hear stream | my-analyzer                 # raw 48 kHz stereo f32le samples
 Live sound and files are measured the same way: on the original channels, with a
 threshold you can set. A lost source or missing audio is an error and never
 counts as silence. The
-[command reference](docs/src/content/docs/command-reference.md) defines sound,
-quiet and clipping.
+[command reference](https://github.com/amxv/hear/blob/main/docs/src/content/docs/command-reference.md)
+defines sound, quiet and clipping.
 
 ## What you just heard
 
@@ -86,9 +103,10 @@ hear status                               # what is watched, and how much it hol
 hear stop
 ```
 
-A watch runs only while you leave it open and writes no sound to disk by itself.
-Other commands reach it through a socket that only you can use, or a named pipe
-on Windows. Nothing listens on the network.
+A watch hears everything that plays, so start it only when you mean to. It runs
+only while you leave it open and writes no sound to disk by itself. Other commands
+reach it through a socket that only you can use, or a named pipe on Windows.
+Nothing listens on the network.
 
 ## What a player is playing
 
@@ -114,24 +132,41 @@ hear cut mix.flac 0 2 a.wav 1:05 1:07 b.wav 3:20 3:22 c.wav
 hear convert take.wav take.mp3
 ```
 
-These read any audio or video file that your FFmpeg can and write wav, mp3, m4a,
-aac, flac, ogg, opus, webm and aiff. One command can cut up to eight parts with a
-single FFmpeg process, which is faster than a command for each. If one part
-fails, none is saved.
+These need FFmpeg. They read any audio or video file that it can and write wav,
+mp3, m4a, aac, flac, ogg, opus, webm and aiff. One command can cut up to eight
+parts with a single FFmpeg process, which is faster than a command for each. If
+one part fails, none is saved.
 
 ## For scripts and agents
 
 `--json` prints one object on stdout, or one error on stderr. `--events` prints
 one JSON object per line on stdout: `ready` when the source is armed, and
-`complete` or `error` at the end. Start playback after `ready` and it will be in the file,
-with no fixed sleep.
+`complete` or `error` at the end. Make a sound after `ready` and it is in the file,
+with no fixed sleep:
 
-```json
-{"schemaVersion":1,"event":"ready","target":{"kind":"defaultOutput","scope":"deviceMix","name":"Built-in Audio","id":"alsa_output.pci-0000_00_1f.3.analog-stereo","pid":null,"backend":"pipewire"},"source":{"sampleRate":48000,"channels":2,"sampleFormat":"f32"},"output":{"sampleRate":48000,"channels":1},"requestedSeconds":3.0}
+```sh
+hear 3 --events | while read -r event; do
+  case "$event" in
+    *'"event":"ready"'*) ./trigger-sound & ;;
+    *'"event":"complete"'* | *'"event":"error"'*) echo "$event" ;;
+  esac
+done
 ```
 
-Files are always listed in order in `clips`, even when there is one. The exact
-shapes are in [schemas/hear-v1.schema.json](schemas/hear-v1.schema.json).
+Files are always listed in order in `clips`, even when there is one.
+[Scripts and agents](https://github.com/amxv/hear/blob/main/docs/src/content/docs/scripts-and-agents.md)
+shows the output of each command, and the
+[JSON Schema](https://github.com/amxv/hear/blob/main/schemas/hear-v1.schema.json)
+defines it.
+
+An agent learns all this from `SKILL.md`, which comes with every archive and with
+the npm package. Copy it into a folder named `hear` where your agent looks for
+skills:
+
+```sh
+mkdir -p ~/.agents/skills/hear
+cp "$(npm root --global)/@amxv/hear/SKILL.md" ~/.agents/skills/hear/
+```
 
 | Exit status | Meaning |
 |---|---|
@@ -149,15 +184,13 @@ shapes are in [schemas/hear-v1.schema.json](schemas/hear-v1.schema.json).
 | macOS 14.2 or later | Tested on macOS 27.2 with Apple silicon | Tested, default output only |
 | Windows 10 version 2004 or later | Untested | Needs Windows 11 or Server 2022, untested |
 
-[Tested systems](docs/src/content/docs/support.md) lists the exact systems,
+[Tested systems](https://github.com/amxv/hear/blob/main/docs/src/content/docs/support.md) lists the exact systems,
 permissions, commands and players that were tried, the limits of each system, and
 what nobody has verified yet.
 
-FFmpeg and ffprobe are looked for only by the commands that need them.
-
 ## Development
 
-See [AGENTS.md](AGENTS.md) for the layout and commands.
+See [AGENTS.md](https://github.com/amxv/hear/blob/main/AGENTS.md) for the layout and commands.
 
 ## License
 

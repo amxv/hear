@@ -1,7 +1,7 @@
 ---
 title: Tested systems
 description: Where hear was tried, what worked and what nobody has verified yet.
-order: 3
+order: 5
 category: Reference
 summary: Systems, permissions and limits, with everything unverified named.
 ---
@@ -78,6 +78,7 @@ If the machine itself stalls for about a tenth of a second or longer, as an over
 
 - A recording stays on the output that it started with. If a player moves to another one, for example because you plug in headphones, the recording goes on and that player is missing from it. On a Mac, recording one application ends with an error instead.
 - An application is one process and its children. A browser is recorded as a whole, not one tab.
+- The capture library that hear builds on is young. It was first released in November 2026 and has one author, so hear is pinned to one version of it.
 - hear never records a microphone.
 
 ## Limits on macOS
@@ -101,4 +102,6 @@ If the machine itself stalls for about a tenth of a second or longer, as an over
 ## Limits on Windows
 
 - When the audio service stops or restarts, a recording ends with `broken_source`.
+- Closing the console window during a recording saves nothing, but can leave a private folder named `.hear-` and random letters beside the output. This follows from the code and was not tried.
+- A program that ends the npm launcher of `hear` does not end hear itself. Use the program from the archive there.
 - While one media player hangs, Windows answers no question about any player, and `hear now` fails with `timeout`.

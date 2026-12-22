@@ -6,8 +6,6 @@ category: Distribution
 summary: User-facing release history.
 ---
 
-Keep the newest release first. Describe user-visible behavior and important installation or compatibility changes rather than copying raw commit subjects.
-
 ## Unreleased
 
 - Record the default output to WAV with `hear`, `hear SECONDS` and `hear record`, with JSON and event output.
@@ -18,3 +16,4 @@ Keep the newest release first. Describe user-visible behavior and important inst
 - Test live sound or a file with `hear assert`, watch levels with `hear monitor` and pipe raw samples with `hear stream`.
 - Show the track and position of open media players with `hear now`: Spotify and Music on a Mac, and every player that uses the system's media controls on Windows and Linux.
 - Keep the last minute of sound in memory with `hear watch` and save what you just heard with `hear last 15`. See it with `hear status` and end it with `hear stop`.
+- Install with npm as `@amxv/hear` or from an archive for macOS, Linux and Windows. Both contain a skill that teaches agents to use hear.

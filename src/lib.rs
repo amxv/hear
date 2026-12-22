@@ -6,6 +6,8 @@ pub mod commands;
 pub mod control;
 pub mod events;
 pub mod hangup;
+#[cfg(unix)]
+pub mod launcher;
 pub mod output;
 pub mod text;
 

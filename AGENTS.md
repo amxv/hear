@@ -39,6 +39,9 @@ where things live, the contracts to preserve and how to verify a change.
 - `src/control/`: how `status`, `last` and `stop` reach a running `watch`.
   `endpoint.rs` decides who owns it and who may use it, with one file per system
   family.
+- `src/launcher.rs`: ends hear when the npm launcher that started it is gone.
+- `skills/hear/SKILL.md`: the skill for agents that ships in every archive and in the
+  npm package. It must stand alone: it is copied to machines without this repository.
 - `schemas/hear-v1.schema.json`: the public JSON contract. Tests validate real
   output against it, so change both together.
 - `tests/`: the real binary run against the replay source.
@@ -50,7 +53,10 @@ where things live, the contracts to preserve and how to verify a change.
   someone uses. The `players` files test `hear now` with players of their own.
   `workflow.py` walks through all that an agent does, from `hear apps` to a clip.
   `watch_soak.py` compares a long watch with what played, frame by frame. Both run
-  on Linux and on a Mac.
+  on Linux and on a Mac. `examples.py` runs every `hear` command in the README, the
+  docs and the skill as it is written, on Linux.
+- `scripts/check_release.py`: checks built or published archives and the npm package,
+  and runs the program for this machine.
 - `scripts/bench/`: measurements to repeat on one machine. `live.py` measures how fast
   live commands react and what they use, `cuts.py` compares ways to cut.
 - `docs/`: a separate Astro/ZueDocs workspace with its own Bun lockfile.
@@ -131,6 +137,9 @@ where things live, the contracts to preserve and how to verify a change.
   published without replacing anything.
 - Capture never widens. An unsupported or lost target is an error, and no input
   device is ever opened.
+- What ships is what `dist` builds: the program, `LICENSE`, `README.md` and `SKILL.md`.
+  Links in the last two are complete addresses, because they are read outside the
+  repository. An example that is documented runs.
 - One FFmpeg process makes all parts of a cut, and WAV files are read without
   ffprobe. FFmpeg gets argument lists and may open local files only.
 - Error codes, exit statuses and JSON fields are stable. Add, do not rename.
@@ -212,6 +221,13 @@ where things live, the contracts to preserve and how to verify a change.
 - lofty reads the tags of WAV files, to save an ffprobe per file.
 - Automatic files hold 540 s in mono or 270 s in stereo, which keeps each under
   the 50 MiB limit of the model listener.
+- npm starts hear through a Node launcher that dist generates. It waits and passes on
+  no signal, so stopping it left a recorder that nobody saw. hear looks for its
+  launcher four times a second, only when it runs from the npm package. On Windows
+  safe code cannot ask for the parent, so there the docs name the limit.
+- The npm package does not verify checksums, only HTTPS. That is dist's installer.
+- `min-glibc-version` is set by hand. dist assumes 2.31 and would let npm install a
+  program that cannot start.
 - `unsafe_code` is forbidden in both packages.
 - A closed pipe ends `stream` and `monitor` with success, because closing it is how
   a reader says it has enough. `monitor` repeats unchanged levels every 5 s, since

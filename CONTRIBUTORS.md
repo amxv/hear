@@ -21,7 +21,7 @@ The full Rust check runs the formatter, strict Clippy for Linux, macOS and Windo
 
 ## Docs
 
-The documentation application is isolated in `docs/`:
+The documentation is a workspace of its own in `docs/`:
 
 ```bash
 just docs-install
@@ -29,53 +29,28 @@ just docs-check
 just docs-dev
 ```
 
-Use `docs-check` for routine local validation; GitHub Actions builds the
-production bundle. Configure Vercel Root Directory `docs`.
+A push to `main` that changes `docs/**` deploys the site, and nothing else does. The docs site maintenance page explains how and why.
 
-The docs GitHub Action deploys production **only** for `docs/**` changes on
-`main`. Vercel remains connected to GitHub, but its Git-triggered deployments
-are disabled via `docs/vercel.json` to save the Vercel deployment quota. Set
-GitHub Actions secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID`
-from the linked docs project before the first production docs deployment.
-Code-only commits must never issue a Vercel deployment request.
-The workflow stages `docs/.vercel/output` as repository-root `.vercel/output`
-and invokes Vercel from the **repository root**, not `docs/`.
+## Releases
 
-## Release infrastructure
-
-`dist-workspace.toml` is maintained source. `.github/workflows/release.yml` is generated:
+`dist-workspace.toml` is the source and `.github/workflows/release.yml` is generated from it:
 
 ```bash
 dist plan
 dist generate
 ```
 
-A release contains:
+A release consists of an archive with a checksum and an attestation for each of five systems, and of the npm package `@amxv/hear`, which downloads the matching archive. `publish = false` keeps both crates off crates.io.
 
-- native archives and checksums on GitHub Releases
-- the `@amxv/hear` npm package, which installs the matching archive
-- GitHub artifact attestations
+Pushing a version tag publishes. Follow `.agents/skills/release/SKILL.md` and never push a tag for any other reason.
 
-## npm publishing
+## Before the first release
 
-The generated npm publish job needs this GitHub Actions secret:
+Nothing has been published yet, and the README and the docs already describe the released hear. The owner decides on the launch. It then takes these steps, in this order:
 
-```text
-NPM_TOKEN
-```
-
-For the first publish, the token normally needs write access to the scope because the npm package does not exist yet. Store credentials outside the repository.
-
-## crates.io
-
-crates.io publishing is disabled with `publish = false`.
-
-## Release process
-
-The repository-local release skill is the canonical release procedure:
-
-```text
-.agents/skills/release/SKILL.md
-```
-
-Use it whenever cutting, shipping, or publishing a new release.
+1. **Names.** Confirm that the npm scope `@amxv` belongs to the owner and that `hear` is free in it.
+2. **Visibility.** Make the repository public. The npm package and the documented downloads fetch release files without signing in, and GitHub attests builds of private repositories only on its Enterprise plan.
+3. **Docs site.** Link `docs/` to a Vercel project, run `just vercel-provision`, set the final address in `docs/astro.config.mjs`, `docs/src/data/docs.ts` and `homepage` in `Cargo.toml`, then let a docs change on `main` deploy it. Afterwards delete `scripts/provision-vercel.mjs`, its test and the recipe in the `Justfile`.
+4. **npm token.** Store `NPM_TOKEN` as a GitHub Actions secret. The first publication needs a token that may write to the whole scope, because the package does not exist yet.
+5. **Licenses of dependencies.** Decide how the notices of the linked crates ship. The archives contain only hear's own license.
+6. **Release.** Follow the release skill, then install the published package on each system.

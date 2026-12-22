@@ -1,26 +1,23 @@
 ---
 name: release
-description: Use this skill when the user says to cut, ship, publish, or create a new release for this Rust CLI.
+description: Use this skill when the user says to cut, ship, publish, or create a new release of hear.
 allowed-tools: Bash, Read, Write, Edit
 ---
 
-# Release this Rust CLI
+# Release hear
 
-Use this skill whenever the user asks for a new release.
+Pushing a version tag publishes: GitHub Actions builds five archives, creates the
+GitHub Release and publishes `@amxv/hear` to npm. Neither can be taken back
+completely, so tag only when the user asked for this release.
 
-`Cargo.toml` owns the package version. `docs/src/content/docs/changelog.md` owns curated release notes. `dist` owns release artifacts, GitHub Release creation, attestations, and the one configured installation/publishing method: npm **or** direct shell/PowerShell installers.
+`Cargo.toml` owns the version, `docs/src/content/docs/changelog.md` the release
+notes and `dist-workspace.toml` the artifacts. There is no other way of publishing:
+no install script, no crates.io.
 
-## 1. Inspect release state
+For the first release, settle everything under "Before the first release" in
+`CONTRIBUTORS.md` before you go on.
 
-Start from the repository root and read:
-
-```text
-Cargo.toml
-dist-workspace.toml
-docs/src/content/docs/changelog.md
-```
-
-Inspect Git/release state:
+## 1. Look at the state
 
 ```bash
 git status --short --branch
@@ -30,170 +27,79 @@ gh release list --limit 10
 git log --oneline --decorate -n 30
 ```
 
-Identify the most recent release tag and review the commits/diff since it. Understand any uncommitted changes before editing release metadata.
-
-Normally release from `main` with the branch pushed and synchronized with `origin/main` before the final tag is created.
+Read the changes since the last release tag. Release from `main`, clean and equal
+to `origin/main`.
 
 ## 2. Choose the version
 
-If the user supplied an exact version, use it.
+Use the version the user named. Otherwise take the smallest that fits what users
+notice: before 1.0.0 a minor one for breaking changes and a patch one for the rest,
+afterwards ordinary SemVer. The JSON contract, exit statuses and options are part of
+the interface. Never reuse a tag, a release or an npm version.
 
-Otherwise choose the smallest SemVer bump justified by user-visible changes since the previous release:
-
-- breaking compatibility change: major bump
-- new backward-compatible functionality: minor bump
-- fixes, performance improvements, or maintenance: patch bump
-- before `1.0.0`, use a minor bump for breaking changes and a patch bump for compatible fixes
-
-Do not reuse an existing tag, GitHub Release version, or npm version (when npm is enabled).
-
-Update `package.version` in `Cargo.toml`, then run Cargo once without `--locked` so the root package entry in `Cargo.lock` follows the new version. Confirm the resolved package version:
-
-```bash
-cargo metadata --no-deps --format-version 1 \
-  | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])'
-```
-
-The value must exactly match the version about to be tagged.
+Set `package.version` in `Cargo.toml` and run `cargo check` once without `--locked`,
+so that `Cargo.lock` follows. On a Mac do that through boatparty.
 
 ## 3. Write the changelog
 
-Update `docs/src/content/docs/changelog.md` manually using the actual changes since the previous release.
+Rename "Unreleased" to the version and date, newest first. Say what changed for
+users, together where it belongs together. Leave out refactors. A release without a
+visible change says so.
 
-The new entry should:
-
-- be first in the changelog
-- use the exact version and current release date
-- explain user-visible behavior, fixes, performance changes, compatibility changes, and installation changes
-- combine related commits into concise release notes
-- omit internal refactors and docs-only styling/navigation work unless they materially affect users
-- avoid copying raw commit subjects verbatim
-
-For a maintenance-only release with no direct user-visible behavior change, say so plainly rather than inventing features.
-
-## 4. Verify release configuration
-
-Read the pinned `cargo-dist` version from `dist-workspace.toml` and use that exact version.
-
-If `dist-workspace.toml` changed since the previous committed release configuration, regenerate the release workflow before validation:
+## 4. Validate
 
 ```bash
-dist generate
+just check
+just linux-smoke
+just docs-install
+just docs-test
+just docs-check
+dist plan
+dist generate --check
+git diff --check
 ```
 
-The generated `.github/workflows/release.yml` should match the committed dist configuration.
+`AGENTS.md` says where each of them runs and which live tests a Mac needs. `dist plan`
+must list five archives with checksums, the npm package and no install script.
 
-When npm publishing is configured, confirm the GitHub secret exists without reading its value:
+Update `docs/src/content/docs/support.md` if something new was tested or stopped
+working. Confirm that the npm secret exists:
 
 ```bash
 gh secret list --json name --jq 'any(.[]; .name == "NPM_TOKEN")'
 ```
 
-A missing required publishing secret is a release blocker; configure it through the user's established secure credential path before tagging.
+If it is missing, stop and ask the user to store it. Never ask for its value.
 
-## 5. Validate
+## 5. Commit and tag
 
-Run from the repository root. The Astro check validates documentation changes;
-the deployment platform owns its production build:
-
-```bash
-just check
-just docs-check
-dist plan
-git diff --check
-```
-
-`dist plan` must describe the expected platform archives, checksums, and release manifest. For `installers = ["npm"]`, expect an npm package and **no shell/PowerShell installer**. For `installers = ["shell", "powershell"]`, expect those installers and **no npm package or publish job**.
-
-If crates.io publishing is enabled in `Cargo.toml` and this release is intended for crates.io too, also run:
+Commit the version, lock file and changelog, push, and confirm that this commit is
+the one to release and that its CI is green. Then:
 
 ```bash
-cargo publish --dry-run
-```
-
-Treat crates.io publication as a separate publication channel with its own authentication/trusted-publisher state.
-
-## Optional Swift macOS menu bar release
-
-For direct projects containing apps/menubar, dist-workspace.toml must retain
-the custom post-announce job pointing to .github/workflows/publish-menubar.yml.
-The latter publishes two ad-hoc-signed Swift .app + Rust CLI archives and
-matching checksum sidecars after cargo-dist creates the release. The website's
-macOS install.sh should download this paired archive, install it with no
-quarantine metadata, verify its signature and relaunch the app if previously
-running. Check both architecture assets and use dist generate --check; do not
-hand-edit the generated main release.yml. Without the flag, none of these app
-artifacts/jobs should exist.
-
-## 6. Commit and push release preparation
-
-Review the diff. Release preparation normally includes:
-
-- `Cargo.toml`
-- `Cargo.lock`
-- `docs/src/content/docs/changelog.md`
-- `dist-workspace.toml` and generated release workflow only when distribution configuration intentionally changed
-
-Commit and push those changes to the release branch before tagging.
-
-Confirm the pushed commit is the commit intended for release.
-
-## 7. Tag the Cargo version
-
-Create the tag through the repository helper:
-
-```bash
-just release-tag ${VERSION}
-```
-
-The helper verifies that `${VERSION}` matches Cargo metadata before pushing `v${VERSION}`.
-
-Do not create an alternate tag merely to recover from a failed workflow. Fix the actual failure and retry the same release workflow/tag when possible.
-
-## 8. Watch the release workflow
-
-Find the run created by the pushed tag:
-
-```bash
+just release-tag VERSION
 gh run list --workflow release.yml --limit 5
+gh run watch RUN_ID --exit-status
 ```
 
-Watch the specific run through completion:
+The recipe refuses a version that is not the one in `Cargo.toml`. If the run fails,
+fix the cause and run the same workflow again. Do not make another tag for it.
+
+## 6. Verify what was published
 
 ```bash
-gh run watch <run-id> --exit-status
+artifacts="$(mktemp -d)"
+gh release download vVERSION --dir "$artifacts"
+python3 scripts/check_release.py "$artifacts"
+gh attestation verify "$artifacts/hear-x86_64-unknown-linux-gnu.tar.xz" --repo amxv/hear
+npm view @amxv/hear version dist-tags.latest --json
 ```
 
-If it fails, inspect the failed job and fix the underlying issue before declaring the release complete.
+Install the npm package into an empty prefix on Linux and on a Mac, run
+`hear --version`, and run `scripts/test-host/workflow.py` with the program from the
+archive.
 
-## 9. Verify published outputs
+## 7. Report
 
-Verify the GitHub Release and its assets:
-
-```bash
-gh release view "v${VERSION}" --json tagName,name,url,assets
-```
-
-**Only when npm publishing is configured**, verify npm publication using the package identity from `dist-workspace.toml`:
-
-```bash
-npm view "<npm-package>" version dist-tags.latest --json
-```
-
-For direct distribution, instead verify that the website-hosted `/install.sh` and `/install.ps1` match the GitHub Release installer artifact names, and test the installer plus `upgrade --check` and `auto-update on|off|status` using an isolated/mock scheduler. Confirm the GitHub Release contains only the artifacts described by `dist plan`.
-
-If crates.io publication was requested, publish/verify it separately and report its status separately from GitHub/npm.
-
-## 10. Report completion
-
-Report:
-
-- released version and tag
-- release commit
-- changelog summary
-- validation results
-- GitHub Actions release result
-- GitHub Release URL and artifact set
-- npm package/version **or** direct install/upgrade verification
-- crates.io status when applicable
-- any non-blocking warnings
+The version, tag and commit, what changed for users, the results of the checks and of
+the release run, the release URL, the npm version, and which systems nobody tried.
