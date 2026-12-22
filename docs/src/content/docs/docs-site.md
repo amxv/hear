@@ -14,6 +14,8 @@ The home page has a layout and styles of its own in `docs/src/landing/` and shar
 
 Its commands and claims come from these docs. When a command, a requirement or a tested system changes, change the page as well. `docs/public/home-card.png` is the picture that shared links show. It is a screenshot of the page's top at 1200 by 630 pixels, made by hand.
 
+Only the production build minifies the styles, and that can break them: it once merged `font-stretch` into a `font` shorthand that browsers then ignored, and the page lost its fonts. The build now fails on such a shorthand (`docs/scripts/check-fonts.mjs`). After a change of the styles, look at a production build too, not only at the dev server.
+
 ## Checks
 
 ```bash
@@ -23,7 +25,7 @@ just docs-test
 just docs-check
 ```
 
-`docs-check` is enough before a commit. GitHub Actions makes the production build. `docs-test` checks the deployment rules below.
+`docs-check` is enough before a commit, except after a change of the landing page's styles: then run `just docs-build` too. GitHub Actions makes the production build. `docs-test` checks the deployment rules below and the font check above.
 
 ## Deployment
 

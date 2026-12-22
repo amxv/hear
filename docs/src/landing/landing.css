@@ -47,8 +47,11 @@ body {
   overflow-x: clip;
   background: var(--paper);
   color: var(--ink);
-  font: 400 1.0625rem/1.55 "Anybody Variable", system-ui, sans-serif;
+  /* Never the `font` shorthand beside `font-stretch`: see scripts/check-fonts.mjs. */
+  font-family: "Anybody Variable", system-ui, sans-serif;
+  font-size: 1.0625rem;
   font-stretch: 96%;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -127,7 +130,7 @@ button {
 
 .prompt {
   color: var(--soft);
-  user-select: none;
+  -webkit-user-select: none;
 }
 
 .skip {
@@ -443,7 +446,7 @@ button {
   background: repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 10%);
   cursor: crosshair;
   touch-action: pan-y;
-  user-select: none;
+  /* Alone, because the build drops it beside `user-select`, which Safari lacks. */
   -webkit-user-select: none;
 }
 
@@ -496,8 +499,10 @@ button {
   padding: 0.2rem 0.4rem;
   color: var(--soft);
   text-shadow: 0 0 2px var(--paper), 0 0 2px var(--paper), 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 4px var(--paper);
-  font: 400 0.6875rem/1 var(--mono);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
   font-stretch: 75%;
+  line-height: 1;
 }
 
 @media (min-width: 641px) {
