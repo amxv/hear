@@ -111,4 +111,4 @@ With `--json` an error is one object on stderr with `code`, `message` and `hint`
 | `discontinuity` | The computer was too busy and audio was lost. Record again, and say so if it happens twice. |
 | `missing_dependency` | FFmpeg is missing. Recording to WAV works without it. Ask before you install anything. |
 
-An error means that nothing was saved, unless it lists files under `committed`. `hear COMMAND --help` shows every option, and the [command reference](https://github.com/amxv/hear/blob/main/docs/src/content/docs/command-reference.md) explains the results.
+An error means that nothing was saved, unless it lists files under `committed`. `hear COMMAND --help` shows every option, and the [command reference](https://hear.ashray.xyz/docs/command-reference) explains the results.
