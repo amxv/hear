@@ -220,8 +220,9 @@ binary is linked and run. There is no Windows machine with an audio output yet.
 On a Mac, `scripts/test-host/macos_targets.py` and `macos_live.py` test the fetched
 binary. macOS holds the program that runs them responsible, so that program needs
 the system audio permission. Never leave a permission prompt open.
-`macos_players.py` needs a binary with the replay feature and someone to answer two
-prompts. Agree on that first.
+`macos_players.py` needs a binary with the replay feature. With
+`HEAR_TEST_PROMPTS=1` it can raise a prompt, so agree on that first, and never give
+its player a new identity: each one is a new prompt.
 
 On Linux run the `just` recipes of the same names. No audio library is needed to
 build. The file tests need FFmpeg with its usual encoders. Two checks of

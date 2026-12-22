@@ -239,7 +239,7 @@ mod tests {
         assert!(target.name.eq_ignore_ascii_case("ping.exe"), "{target:?}");
         ServiceWatch::start()
             .unwrap()
-            .extend(check(&native, &target))()
+            .extend(alive(&native, &target))()
         .unwrap();
 
         // The ID now belongs to a process that started at another time.
@@ -247,12 +247,12 @@ mod tests {
             pid: Some(second.0.id()),
             ..target.clone()
         };
-        let error = check(&native, &reused)().unwrap_err();
+        let error = alive(&native, &reused)().unwrap_err();
         assert_eq!(error.code, ErrorCode::TargetLost);
 
         first.0.kill().unwrap();
         first.0.wait().unwrap();
-        let error = check(&native, &target)().unwrap_err();
+        let error = alive(&native, &target)().unwrap_err();
         assert_eq!(error.code, ErrorCode::TargetLost);
         // Still held open by this test, so its ID is not free yet.
         let error = resolve(first.0.id()).unwrap_err();

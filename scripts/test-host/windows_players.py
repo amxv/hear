@@ -117,6 +117,18 @@ check(
     [(found["title"], found["current"]) for found in result["players"]] == [("Title é", True), ("Another", False)],
     result=result,
 )
+suspend(second)
+status, result, took = now()
+# What Windows says itself does not depend on the player.
+found = [(player["title"], player["current"]) for player in result.get("players", [])]
+check(
+    "a frozen player beside one that plays",
+    took < 5 and (("Title é", True) in found or result.get("code") == "timeout"),
+    hidden=("Title é", True) not in found,
+    result=result,
+    seconds=took,
+)
+suspend(second, False)
 second.kill()
 second.wait()
 

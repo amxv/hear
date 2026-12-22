@@ -28,11 +28,13 @@ check-fast:
 check: check-fast check-targets
     cargo test --workspace --locked
 
+# The Windows tests are linted as well, because no test run here compiles them.
 # DOCS_RS skips the capture library's Objective-C, which needs Apple's SDK.
 check-targets:
     cargo clippy --workspace --locked -- -D warnings
     DOCS_RS=1 cargo clippy --workspace --locked --target aarch64-apple-darwin -- -D warnings
     cargo clippy --workspace --locked --target x86_64-pc-windows-msvc -- -D warnings
+    cargo clippy --workspace --locked --all-targets --target x86_64-pc-windows-msvc -- -D warnings
 
 # Record known tones from a private PipeWire session on Linux.
 linux-smoke: build-release

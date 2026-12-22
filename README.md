@@ -152,7 +152,7 @@ shapes are in [schemas/hear-v1.schema.json](schemas/hear-v1.schema.json).
 | Platform | `hear now` |
 |---|---|
 | Linux | Tested on Ubuntu 24.04 with mpv and with simulated players, among them Spotify's metadata |
-| macOS | Spotify and Music, both untested |
+| macOS | Spotify tested while paused on macOS 27.2 with Apple silicon, every other state with a simulated player. Music untested |
 | Windows 10 version 1809 or later | Not tested yet |
 
 FFmpeg and ffprobe are looked for only by the commands that need them.

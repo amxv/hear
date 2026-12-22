@@ -31,6 +31,8 @@ const GONE: [HRESULT; 4] = [
 ];
 /// From the epoch of Windows, 1601, to that of Unix.
 const EPOCHS_APART: Duration = Duration::from_secs(11_644_473_600);
+/// How long players may take to say who they are.
+const IDENTIFIER_LIMIT: Duration = Duration::from_secs(1);
 /// Windows counts time in units of 100 ns.
 const TICKS: f64 = 1e7;
 
@@ -43,8 +45,22 @@ pub(super) fn ask(end: Instant, cancel: &CancelToken) -> Result<Vec<Asked>> {
         )
         .with_hint("Sign in again, then retry."));
     };
-    found
+    // Windows asks the player even for its identifier, so one that hangs would hold up
+    // those behind it.
+    let asked = found
         .map_err(|error| no_controls(&error))?
+        .into_iter()
+        .map(|session| {
+            let player = session.clone();
+            Ok((start("hear-player", move || identifier(&player))?, session))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let soon = end.min(Instant::now() + IDENTIFIER_LIMIT);
+    let mut named = Vec::new();
+    for (id, session) in asked {
+        named.push((id.wait(soon, cancel)?.unwrap_or_default(), session));
+    }
+    named
         .into_iter()
         .map(|(id, session)| {
             let (name, player) = (app_name(&id).to_owned(), id.clone());
@@ -56,16 +72,18 @@ pub(super) fn ask(end: Instant, cancel: &CancelToken) -> Result<Vec<Asked>> {
         .collect()
 }
 
-/// Every media session with the identifier of its application.
-fn sessions() -> windows::core::Result<Vec<(String, Session)>> {
+/// Every media session.
+fn sessions() -> windows::core::Result<Vec<Session>> {
     let sessions = Manager::RequestAsync()?.join()?.GetSessions()?;
-    Ok(sessions
-        .into_iter()
-        .filter_map(|session| {
-            let id = session.SourceAppUserModelId().ok()?;
-            Some((id.to_string_lossy(), session))
-        })
-        .collect())
+    Ok(sessions.into_iter().collect())
+}
+
+/// The identifier of the application a session belongs to, empty if it has none.
+fn identifier(session: &Session) -> String {
+    session
+        .SourceAppUserModelId()
+        .map(|id| id.to_string_lossy())
+        .unwrap_or_default()
 }
 
 fn look(id: &str, session: &Session) -> windows::core::Result<Option<Player>> {
@@ -154,7 +172,10 @@ fn display_name(id: &str) -> Option<String> {
 fn app_name(id: &str) -> &str {
     let id = id.rsplit(['\\', '/']).next().unwrap_or(id);
     let name = id.split_once('!').map_or(id, |(_, app)| app);
-    name.strip_suffix(".exe").unwrap_or(name)
+    match name.strip_suffix(".exe").unwrap_or(name) {
+        "" => "An unnamed player",
+        name => name,
+    }
 }
 
 fn no_controls(error: &Error) -> HearError {
@@ -194,6 +215,7 @@ mod tests {
             ("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Spotify"),
             (r"C:\Apps\Player.exe", "Player"),
             ("308046B0AF4A39CB", "308046B0AF4A39CB"),
+            ("", "An unnamed player"),
         ] {
             assert_eq!(app_name(id), name);
         }

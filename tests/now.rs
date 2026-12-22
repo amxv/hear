@@ -73,7 +73,13 @@ fn unknown_details_are_null() {
     let result = run(&players, &["--json"]).result("nowPlaying");
     let radio = &result["players"][0];
     assert_eq!(radio["state"], "paused");
-    for key in ["pid", "title", "trackNumber", "durationSeconds", "spotifyUri"] {
+    for key in [
+        "pid",
+        "title",
+        "trackNumber",
+        "durationSeconds",
+        "spotifyUri",
+    ] {
         assert_eq!(radio[key], Value::Null, "{key}");
     }
     assert_eq!(run(&players, &[]).stdout(), "Radio · paused\n");
@@ -133,7 +139,10 @@ fn refusals_say_what_to_do() {
     assert_eq!(names(&result), [("Radio", true)]);
     assert_eq!(result["unavailable"][0]["code"], "access_denied");
     let text = run(&players, &[]);
-    assert!(text.stdout().starts_with("Radio · playing\n\nThe test player failed"));
+    assert!(
+        text.stdout()
+            .starts_with("Radio · playing\n\nThe test player failed")
+    );
 }
 
 #[test]
@@ -157,10 +166,7 @@ fn players_that_hang_share_one_deadline() {
 fn titles_cannot_control_the_terminal() {
     let mut players = json!([player("Web", "playing")]);
     players[0]["player"]["title"] = json!("a\u{1b}[2Jb\nc");
-    assert_eq!(
-        run(&players, &[]).stdout(),
-        "Web · playing\na [2Jb c\n"
-    );
+    assert_eq!(run(&players, &[]).stdout(), "Web · playing\na [2Jb c\n");
     let result = run(&players, &["--json"]).result("nowPlaying");
     assert_eq!(result["players"][0]["title"], "a\u{1b}[2Jb\nc");
 }
@@ -248,7 +254,10 @@ fn no_other_command_asks_a_player() {
     }
     for command in hear::cli::Cli::command().get_subcommands() {
         let name = command.get_name();
-        assert!(name == "now" || tested.contains(name), "{name} is not tested");
+        assert!(
+            name == "now" || tested.contains(name),
+            "{name} is not tested"
+        );
     }
     assert!(!log.exists(), "a command asked a player");
 
