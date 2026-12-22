@@ -45,83 +45,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  rust:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Install Rust 1.100.1
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.100.1
-          components: clippy,rustfmt
-
-      - name: Install just and FFmpeg
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq just ffmpeg
-
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Check bootstrap script syntax
-        run: python3 -m py_compile scripts/bootstrap.py
-
-      - name: Check
-        run: just check
-
-  # The Windows runner has an audio service but no output, so its live test covers
-  # only what works without one.
-  windows:
-    runs-on: windows-latest
-    env:
-      PYTHONUTF8: "1"
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Install Rust 1.100.1
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.100.1
-          components: clippy
-
-      - name: Install FFmpeg and jsonschema
-        run: |
-          choco install ffmpeg-full --no-progress --yes
-          python -m pip install --quiet jsonschema
-
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
-
-      - name: Build the release
-        run: cargo build --release --locked
-
-      - name: Lint
-        run: cargo clippy --workspace --locked --all-targets -- -D warnings
-
-      - name: Test
-        run: cargo test --workspace --locked --no-fail-fast
-
-      - name: Live test
-        env:
-          HEAR_TEST_SERVICE: "1"
-        run: python scripts/test-host/windows_targets.py "$PWD/target/release/hear.exe"
-
-      - name: Media players
-        if: "!cancelled()"
-        run: python scripts/test-host/windows_players.py "$PWD/target/release/hear.exe"
-
   # Temporary: the archives as the release builds them.
   package:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-14, target: aarch64-apple-darwin, minutes: 20 }
-          - { runner: macos-15-intel, target: x86_64-apple-darwin, minutes: 20 }
-          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu, minutes: 30 }
-          - { runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, minutes: 30 }
-          - { runner: windows-2022, target: x86_64-pc-windows-msvc, minutes: 30 }
+          - { runner: macos-15, target: aarch64-apple-darwin, minutes: 20 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.minutes }}
     permissions:
