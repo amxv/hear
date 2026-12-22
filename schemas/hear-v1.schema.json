@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/amxv/hear/schemas/hear-v1.schema.json",
   "title": "hear machine output, version 1",
-  "description": "Every JSON object hear prints. A --json command prints one result on stdout or one error on stderr: report for a recording, clips for cut and convert, media for info, devices, apps, detection for wait and verdict for assert. A command with --events, and monitor --json, prints one event per line on stdout and ends with a complete event, which carries its result, or an error event. Version 1 may gain optional fields.",
+  "description": "Every JSON object hear prints. A --json command prints one result on stdout or one error on stderr: report for a recording, clips for cut and convert, media for info, devices, apps, detection for wait, verdict for assert, watched for watch and stop, watchStatus for status and report for last. A command with --events, and monitor --json, prints one event per line on stdout and ends with a complete event, which carries its result, or an error event. Version 1 may gain optional fields.",
   "anyOf": [
     {
       "$ref": "#/$defs/report"
@@ -24,6 +24,12 @@
     },
     {
       "$ref": "#/$defs/verdict"
+    },
+    {
+      "$ref": "#/$defs/watched"
+    },
+    {
+      "$ref": "#/$defs/watchStatus"
     },
     {
       "$ref": "#/$defs/error"
@@ -253,7 +259,8 @@
           "minimum": 1
         },
         "levels": {
-          "$ref": "#/$defs/levels"
+          "$ref": "#/$defs/levels",
+          "description": "Of the first two source channels for hear last, and of all others otherwise."
         },
         "lostFrames": {
           "type": "integer",
@@ -485,6 +492,9 @@
         },
         {
           "$ref": "#/$defs/verdictBody"
+        },
+        {
+          "$ref": "#/$defs/watchBody"
         }
       ],
       "unevaluatedProperties": false
@@ -940,6 +950,103 @@
           "description": "Null when the number is unknown."
         }
       }
+    },
+    "watchBody": {
+      "type": "object",
+      "required": [
+        "pid",
+        "target",
+        "source",
+        "bufferSeconds",
+        "seconds",
+        "losses"
+      ],
+      "properties": {
+        "pid": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The process that watches."
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "bufferSeconds": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 300,
+          "description": "Length of the history the watch keeps."
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How long the watch has listened."
+        },
+        "losses": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How often the source lost audio. Each loss discarded the history before it."
+        }
+      }
+    },
+    "watched": {
+      "description": "A watch that hear stop ended.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/watchBody"
+        }
+      ],
+      "required": [
+        "schemaVersion"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "watchStatus": {
+      "description": "Whether a watch is running, and which.",
+      "required": [
+        "schemaVersion",
+        "watching"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "$ref": "#/$defs/version"
+        },
+        "watching": {
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "properties": {
+          "watching": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/watchBody"
+          }
+        ],
+        "required": [
+          "availableSeconds"
+        ],
+        "properties": {
+          "availableSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "description": "How much of the history can be saved now."
+          }
+        }
+      },
+      "unevaluatedProperties": false
     }
   }
 }

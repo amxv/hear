@@ -1,10 +1,10 @@
 //! Interleaved audio frames as they leave a capture session.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Native sample encoding of a source. Blocks always carry `f32` samples;
 /// this records what the device delivered before conversion.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SampleFormat {
     I16,
@@ -14,7 +14,7 @@ pub enum SampleFormat {
 }
 
 /// Rate, channel count and native encoding of a stream.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamFormat {
     pub sample_rate: u32,

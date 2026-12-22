@@ -55,6 +55,22 @@ If you do not know how long the sound is, let silence end the recording:
 hear record --until-silence 2s --events
 ```
 
+## Save what you just heard
+
+Some sounds cannot be repeated. Leave a watch running in one terminal:
+
+```bash
+hear watch
+```
+
+It keeps the last minute in memory only. When something worth keeping has played, save the last 15 seconds from another terminal:
+
+```bash
+hear last 15 chime.wav
+```
+
+End the watch with Ctrl-C or `hear stop`.
+
 ## Check a sound
 
 ```bash

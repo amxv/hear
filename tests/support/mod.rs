@@ -40,6 +40,10 @@ impl Sandbox {
             .env("TMPDIR", self.root.path())
             .env("TMP", self.root.path())
             .env("TEMP", self.root.path())
+            // Where a watch is reached, on each system.
+            .env("XDG_RUNTIME_DIR", self.root.path())
+            .env("HOME", self.root.path())
+            .env("LOCALAPPDATA", self.root.path())
             .env("HEAR_TEST_SOURCE", source)
             .stdin(Stdio::null());
         command

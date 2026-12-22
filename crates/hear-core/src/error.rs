@@ -4,14 +4,14 @@ use std::fmt;
 use std::ops::Deref;
 use std::path::PathBuf;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::catalog::Application;
 use crate::target::CaptureTarget;
 
 /// Stable machine-readable failure codes. The snake_case names are part of
 /// the public JSON contract; add new codes rather than renaming old ones.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
     /// Malformed arguments or values. Exit status 2.

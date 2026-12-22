@@ -5,6 +5,7 @@
 //! trailing `s` (`3s`). Signs, exponents, empty components, minutes or
 //! seconds of 60 or more and values too large to represent are rejected.
 
+use crate::OUTPUT_SAMPLE_RATE;
 use crate::error::{HearError, Result};
 
 /// Parses a time position or length in seconds.
@@ -72,6 +73,12 @@ pub fn seconds_to_frames(seconds: f64, rate: u32) -> u64 {
 /// Converts frames at `rate` to seconds.
 pub fn frames_to_seconds(frames: u64, rate: u32) -> f64 {
     frames as f64 / f64::from(rate)
+}
+
+/// The output frame at the time of a source frame.
+pub(crate) fn to_output_frame(frame: u64, rate: u32) -> u64 {
+    let scaled = u128::from(frame) * u128::from(OUTPUT_SAMPLE_RATE);
+    ((scaled + u128::from(rate / 2)) / u128::from(rate)) as u64
 }
 
 #[cfg(test)]

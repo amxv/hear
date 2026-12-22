@@ -6,7 +6,7 @@ use hear_core::live::LevelReading;
 use hear_core::media::Exported;
 use hear_core::{Application, CaptureReport, ChannelLevel, Clip, Device, HearError, MediaInfo};
 
-use crate::events::{Assertion, Detection, Verdict};
+use crate::events::{Assertion, Detection, Verdict, WatchStatus, WatchSummary};
 
 pub fn recording(report: &CaptureReport) -> String {
     let mut text = paths(&report.clips);
@@ -85,6 +85,36 @@ pub fn verdict(verdict: &Verdict) -> String {
     };
     let result = if verdict.passed { "passed" } else { "failed" };
     format!("{result}: {found} · {}\n", peak(verdict.channels))
+}
+
+pub fn status(status: &WatchStatus) -> String {
+    let Some(watch) = &status.watch else {
+        return "No watch is running.\n".to_owned();
+    };
+    let summary = &watch.summary;
+    let mut text = format!(
+        "Watching {} for {:.1} s (process {})\n{:.1} of {} s can be saved\n",
+        summary.target.name,
+        summary.seconds,
+        summary.pid,
+        watch.available_seconds,
+        summary.buffer_seconds,
+    );
+    if summary.losses > 0 {
+        line(
+            &mut text,
+            &format!("Audio was lost {} times", summary.losses),
+        );
+    }
+    text
+}
+
+/// The end of a watch.
+pub fn watched(summary: &WatchSummary) -> String {
+    format!(
+        "Stopped watching {} after {:.1} s\n",
+        summary.target.name, summary.seconds
+    )
 }
 
 /// One line per reading: the peak and RMS level of every channel.

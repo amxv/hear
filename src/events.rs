@@ -15,7 +15,7 @@ use hear_core::{
     Application, CaptureTarget, ChannelLevel, ErrorCode, HearError, OUTPUT_SAMPLE_RATE,
     StreamFormat,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Any event but the terminal ones.
 #[derive(Debug, Serialize)]
@@ -129,6 +129,42 @@ pub struct Verdict<'a> {
     /// The file, when the assertion was about one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<&'a PathBuf>,
+}
+
+/// A watch and what it has done so far. The result of a watch that was stopped,
+/// and of the command that stopped it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchSummary {
+    /// The process that watches.
+    pub pid: u32,
+    pub target: CaptureTarget,
+    pub source: StreamFormat,
+    /// Length of the history it keeps.
+    pub buffer_seconds: f64,
+    /// How long it has listened.
+    pub seconds: f64,
+    /// How often the source lost audio, which discarded the history before it.
+    pub losses: u64,
+}
+
+/// A running watch.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Watching {
+    #[serde(flatten)]
+    pub summary: WatchSummary,
+    /// How much of the history can be saved now.
+    pub available_seconds: f64,
+}
+
+/// The answer to whether a watch runs.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchStatus {
+    pub watching: bool,
+    #[serde(flatten)]
+    pub watch: Option<Watching>,
 }
 
 /// Why a command failed.

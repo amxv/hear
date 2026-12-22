@@ -63,6 +63,19 @@ counts as silence. The
 [command reference](docs/src/content/docs/command-reference.md) defines sound,
 quiet and clipping.
 
+## What you just heard
+
+```sh
+hear watch                                # keep the last minute in memory
+hear last 15                              # save the last 15 seconds of it
+hear status                               # what is watched, and how much it holds
+hear stop
+```
+
+A watch runs only while you leave it open and writes no sound to disk by itself.
+Other commands reach it through a socket that only you can use, or a named pipe
+on Windows. Nothing listens on the network.
+
 ## Files
 
 ```sh

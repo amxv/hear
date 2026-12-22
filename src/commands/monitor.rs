@@ -1,25 +1,18 @@
 //! `hear monitor`.
 
-use std::time::Duration;
-
 use hear_core::live::LevelReading;
 use hear_core::pump::{Pump, Reader};
-use hear_core::{
-    CancelToken, CaptureTarget, ErrorCode, Observer, Result, StreamFormat, listen, session,
-};
+use hear_core::{CancelToken, CaptureTarget, Observer, Result, StreamFormat, listen, session};
 
-use super::{cancel_on_signal, stdout_file};
+use super::{cancel_on_signal, fail, stdout_file};
 use crate::Outcome;
 use crate::cli::MonitorArgs;
 use crate::events::{Event, Loss, Moment, Ready};
-use crate::output::{Output, error_event, json_line};
+use crate::output::{Output, json_line};
 use crate::text;
 
 /// Bytes that may wait for the reader: some 200 levels of two channels.
 const QUEUE_BYTES: usize = 64 * 1024;
-/// How long the reader may take for what is left at the end, and after Ctrl-C.
-const DRAIN_LIMIT: Duration = Duration::from_secs(5);
-const INTERRUPT_LIMIT: Duration = Duration::from_millis(500);
 
 pub fn run(args: &MonitorArgs, output: Output) -> Result<Outcome> {
     let cancel = cancel_on_signal()?;
@@ -34,20 +27,7 @@ pub fn run(args: &MonitorArgs, output: Output) -> Result<Outcome> {
     if meter.closed.is_cancelled() {
         return Ok(Outcome::Success);
     }
-    let limit = match error.code {
-        ErrorCode::Interrupted => INTERRUPT_LIMIT,
-        _ => DRAIN_LIMIT,
-    };
-    if output == Output::Events {
-        // The reader may be blocked, so this cannot be written directly.
-        let sent = meter.pump.offer(error_event(&error)?, false);
-        if sent.and_then(|_| meter.pump.finish(limit)).is_err() {
-            Output::Human.failure(&error);
-        }
-        return Ok(Outcome::Reported(error.code));
-    }
-    let _ = meter.pump.finish(limit);
-    Err(error)
+    fail(output, meter.pump, error)
 }
 
 struct Meter {

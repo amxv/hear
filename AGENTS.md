@@ -21,6 +21,7 @@ where things live, the contracts to preserve and how to verify a change.
   - `normalize.rs`, `record.rs`: source frames to 48 kHz, and recording a fixed
     length or until silence.
   - `listen.rs`: waiting, assertions and monitoring.
+  - `history.rs`: the recent past of a watch in memory, and excerpts of it.
   - `stream.rs`, `pump.rs`: raw samples, and the bounded writer between hear and a
     pipe.
   - `sink.rs`, `writer.rs`, `publish.rs`: saving PCM as WAV files or through an
@@ -31,6 +32,9 @@ where things live, the contracts to preserve and how to verify a change.
 - `src/`: the `hear` command. `cli.rs` parses, `commands/` adapts, `events.rs`
   defines the shapes of live commands, `text.rs` words the text for people and
   `output.rs` prints every byte.
+- `src/control/`: how `status`, `last` and `stop` reach a running `watch`.
+  `endpoint.rs` decides who owns it and who may use it, with one file per system
+  family.
 - `schemas/hear-v1.schema.json`: the public JSON contract. Tests validate real
   output against it, so change both together.
 - `tests/`: the real binary run against the replay source.
@@ -62,6 +66,13 @@ where things live, the contracts to preserve and how to verify a change.
 - A command without an end writes through `Pump`, so a blocked reader cannot hold
   up capture or Ctrl-C. A stream that would lose audio ends with an error. A
   monitor drops old levels instead, and never a loss.
+- A watch keeps audio in memory only, and an excerpt never contains a gap: a loss
+  discards what came before it. An excerpt is fixed when it is asked for, and no
+  client can hold up the recording.
+- One watch per user. The system's lock on `watch.lock` decides who owns the
+  endpoint, never the presence of a file. A live owner is never displaced, and
+  one whose files are gone ends itself.
+- No request to a watch carries a path. The client writes what it receives.
 - An application is one process and its children, pinned by process ID and start
   time. A name must match exactly one running application.
 - A recording is complete or it does not exist. Files are staged privately and
@@ -93,6 +104,12 @@ where things live, the contracts to preserve and how to verify a change.
   ALSA into the binary. flexaudio 0.8.2 also links PipeWire, matches apps by process
   ID alone, captures one process rather than its tree on macOS, and brings
   microphone and noise removal code.
+- interprocess gives a watch its local socket or named pipe and the identity of the
+  other end, in safe Rust on all three systems. Its pipes have no time limits, and
+  without blocking they mistake "nothing yet" for the end, so `link.rs` uses
+  blocking threads everywhere.
+- On Windows the pipe has a random name, kept in the user's local application data.
+  Any user can create a pipe with a known name and wait for clients.
 - WAV writing uses hound and rate conversion uses rubato. Recording to WAV starts
   no other program.
 - hear fills idle time itself. The capture library can do it (`silence_on_idle`),

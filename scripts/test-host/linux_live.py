@@ -9,8 +9,6 @@ one JSON line per check and exits 1 if any check fails.
 """
 
 import array
-import json
-import signal
 import subprocess
 import threading
 import time
@@ -18,46 +16,13 @@ import wave
 
 import audio
 from harness import ENV, HEAR, OUT, check, done, parse, run, start
+from linux_graph import interrupt, play, released, rest, streams
 
 RATE = audio.RATE
 
 
-def play(path):
-    return subprocess.Popen(["paplay", "--device=hear_test", str(path)])
-
-
-def streams():
-    """The capture streams in the graph."""
-    dump = json.loads(subprocess.check_output(["pw-dump"]))
-    props = [(o.get("info") or {}).get("props") or {} for o in dump]
-    return [p.get("node.name") for p in props if p.get("media.class") == "Stream/Input/Audio"]
-
-
-def released():
-    """Whether every capture stream is gone, allowing the graph a moment."""
-    for _ in range(20):
-        if not streams():
-            return True
-        time.sleep(0.05)
-    return False
-
-
-def rest(child):
-    """Waits for hear. Returns its remaining events and its stderr."""
-    out, err = child.communicate(timeout=60)
-    return [parse(line) for line in out.splitlines()], err
-
-
 def raw(*args):
     return subprocess.Popen([HEAR, "stream", *args], env=ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-
-
-def interrupt(child):
-    """Presses Ctrl-C. Returns how long hear took to end."""
-    sent = time.monotonic()
-    child.send_signal(signal.SIGINT)
-    child.wait(timeout=10)
-    return round(time.monotonic() - sent, 3)
 
 
 tone, late, faint = OUT / "tone.wav", OUT / "late.wav", OUT / "faint.wav"

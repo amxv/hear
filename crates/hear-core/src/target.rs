@@ -1,6 +1,6 @@
 //! What a capture session listens to.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// How the caller asked for a source. Resolved into a [`CaptureTarget`]
 /// when a session opens.
@@ -17,7 +17,7 @@ pub enum TargetSelector {
 }
 
 /// The kind of source a session resolved.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TargetKind {
     DefaultOutput,
@@ -26,7 +26,7 @@ pub enum TargetKind {
 }
 
 /// Which sound the resolved source actually contains.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TargetScope {
     /// Everything mixed to an output device.
@@ -38,7 +38,7 @@ pub enum TargetScope {
 }
 
 /// One resolved source with a declared scope.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureTarget {
     pub kind: TargetKind,

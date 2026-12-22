@@ -7,10 +7,10 @@ use crate::error::{ErrorCode, HearError, Result};
 use crate::levels::LevelMeter;
 use crate::live::{Feed, Observer, check_wait, with_session};
 use crate::normalize::{Normalizer, quantize};
-use crate::report::{CaptureReport, Levels};
+use crate::report::CaptureReport;
 use crate::session::CaptureSession;
-use crate::sink::{Destination, Prepared, Sink, interrupted};
-use crate::time::{frames_to_seconds, seconds_to_frames};
+use crate::sink::{Destination, Prepared, Sink, cancelled_in_mono, interrupted};
+use crate::time::{frames_to_seconds, seconds_to_frames, to_output_frame};
 use crate::{MAX_RECORD_SECONDS, MIN_RECORD_SECONDS, OUTPUT_SAMPLE_RATE};
 
 /// Audio kept from before a sound, in output frames: 250 ms.
@@ -215,7 +215,7 @@ impl Take {
                         if self.sound_at.is_none() {
                             self.sound_at = Some(frames_to_seconds(*at, rate));
                             self.levels = levels.clone();
-                            let start = to_output(*at, rate).saturating_sub(PRE_ROLL_FRAMES);
+                            let start = to_output_frame(*at, rate).saturating_sub(PRE_ROLL_FRAMES);
                             let start = start.max(held_from);
                             self.held
                                 .drain(..(start - held_from) as usize * self.channels);
@@ -238,7 +238,8 @@ impl Take {
                 {
                     self.silence_at = Some(frames_to_seconds(since, rate));
                     self.convert(&[], true);
-                    return self.write_until(to_output(since + silence, rate) - held_from, cancel);
+                    return self
+                        .write_until(to_output_frame(since + silence, rate) - held_from, cancel);
                 }
             }
             if self.sound_at.is_some() {
@@ -279,15 +280,8 @@ impl Take {
         if self.audible {
             return Ok(());
         }
-        let Levels {
-            mono_cancellation, ..
-        } = self.levels.report();
-        if self.channels == 1 && mono_cancellation {
-            return Err(HearError::new(
-                ErrorCode::Silence,
-                "The source channels cancel each other in mono",
-            )
-            .with_hint("Record both channels with --stereo."));
+        if let Some(error) = cancelled_in_mono(self.channels as u16, &self.levels.report()) {
+            return Err(error);
         }
         Err(HearError::new(
             ErrorCode::Silence,
@@ -318,12 +312,6 @@ fn timed_out(limits: &Limits, sound_at: Option<f64>) -> HearError {
         .with_hint("Allow more time with --timeout, or record a fixed length.")
         .with_sound_at(at),
     }
-}
-
-/// The output frame at the time of a source frame.
-fn to_output(frame: u64, rate: u32) -> u64 {
-    let scaled = u128::from(frame) * u128::from(OUTPUT_SAMPLE_RATE);
-    ((scaled + u128::from(rate / 2)) / u128::from(rate)) as u64
 }
 
 #[cfg(test)]

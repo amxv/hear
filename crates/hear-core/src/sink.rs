@@ -11,7 +11,7 @@ use crate::cancel::CancelToken;
 use crate::error::{ErrorCode, HearError, Result};
 use crate::media::{Encoder, Facts, Format, Tool, find_encoder};
 use crate::publish::{self, Publication, Staging};
-use crate::report::Clip;
+use crate::report::{Clip, Levels};
 use crate::time::frames_to_seconds;
 use crate::writer::{ClipWriter, StagedClip};
 use crate::{AUTO_MONO_FILE_SECONDS, AUTO_STEREO_FILE_SECONDS, OUTPUT_SAMPLE_RATE};
@@ -247,6 +247,18 @@ fn wav_clip(staged: &StagedClip, path: PathBuf) -> Clip {
         tags: Default::default(),
         start_seconds: frames_to_seconds(staged.start_frame, OUTPUT_SAMPLE_RATE),
     }
+}
+
+/// Why a silent mono file is not what the source played, if that is so.
+/// `levels` are those before the downmix to `channels`.
+pub(crate) fn cancelled_in_mono(channels: u16, levels: &Levels) -> Option<HearError> {
+    (channels == 1 && levels.mono_cancellation).then(|| {
+        HearError::new(
+            ErrorCode::Silence,
+            "The source channels cancel each other in mono",
+        )
+        .with_hint("Record both channels with --stereo.")
+    })
 }
 
 pub(crate) fn interrupted() -> HearError {

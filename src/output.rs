@@ -76,10 +76,7 @@ impl Output {
     /// Prints the result of a command.
     pub fn result<T: Serialize>(self, result: &T, text: impl FnOnce(&T) -> String) -> Result<()> {
         match self {
-            Output::Events => print_line(&Terminal {
-                event: "complete",
-                body: result,
-            }),
+            Output::Events => write_stdout(&complete_event(result)?),
             Output::Json => print_line(result),
             Output::Human => write_stdout(text(result).as_bytes()),
         }
@@ -104,6 +101,14 @@ impl Output {
             }
         }
     }
+}
+
+/// The line that ends a stream of events after a success.
+pub fn complete_event<T: Serialize>(result: &T) -> Result<Vec<u8>> {
+    json_line(&Terminal {
+        event: "complete",
+        body: result,
+    })
 }
 
 /// The line that ends a stream of events after a failure.

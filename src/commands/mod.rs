@@ -6,11 +6,21 @@ pub mod monitor;
 pub mod record;
 pub mod stream;
 pub mod targets;
+pub mod watch;
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use hear_core::pump::Pump;
 use hear_core::{CancelToken, ErrorCode, HearError, Result};
+
+use crate::Outcome;
+use crate::output::{Output, error_event};
+
+/// How long the reader may take for what is left at the end, and after Ctrl-C.
+const DRAIN_LIMIT: Duration = Duration::from_secs(5);
+const INTERRUPT_LIMIT: Duration = Duration::from_millis(500);
 
 /// Results name files by absolute path in JSON, so paths must be Unicode.
 pub fn absolute(path: &Path) -> Result<PathBuf> {
@@ -36,6 +46,24 @@ pub fn stdout_file() -> Result<File> {
     duplicate
         .map(File::from)
         .map_err(|error| HearError::io("Cannot open standard output", &error))
+}
+
+/// Ends a command that wrote through `pump` and failed. The reader may be
+/// blocked, so the last event cannot be written directly.
+fn fail(output: Output, pump: Pump, error: HearError) -> Result<Outcome> {
+    let limit = match error.code {
+        ErrorCode::Interrupted => INTERRUPT_LIMIT,
+        _ => DRAIN_LIMIT,
+    };
+    if output == Output::Events {
+        let sent = pump.offer(error_event(&error)?, false);
+        if sent.and_then(|_| pump.finish(limit)).is_err() {
+            Output::Human.failure(&error);
+        }
+        return Ok(Outcome::Reported(error.code));
+    }
+    let _ = pump.finish(limit);
+    Err(error)
 }
 
 /// Ctrl-C, SIGTERM and SIGHUP cancel the command and remove staged files.

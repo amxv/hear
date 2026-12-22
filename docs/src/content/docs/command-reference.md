@@ -84,6 +84,42 @@ This keeps the next second of sound as raw samples:
 hear stream | head -c 384000 > second.f32
 ```
 
+## hear watch
+
+```text
+hear watch [--buffer SECONDS] [--device ID | --app NAME | --pid PID] [--json | --events]
+```
+
+Listens and keeps the last 60 seconds in memory, or as much as `--buffer` says, from 1 to 300 seconds. While it runs, `hear last` saves sound that has already played. It ends with Ctrl-C or `hear stop`.
+
+- A watch never writes sound to disk by itself. What it holds is gone when it ends.
+- Only the user who started it can reach it, through a private local socket or, on Windows, a named pipe. It opens no network port.
+- Each user can run one. A second one fails with `already_watching` and does not disturb the first.
+- If audio is lost, everything before the gap is discarded, so saved sound never hides one. With `--events` the loss is reported.
+- If the application or output goes away, the watch ends with an error.
+- It keeps running when the program that reads its events is gone. End it with `hear stop`.
+
+The history takes 11 MiB of memory per minute. Of a source with more than two channels, it keeps the first two.
+
+## hear last
+
+```text
+hear last DURATION [OUTPUT] [--stereo] [--json]
+```
+
+Saves the most recent sound of the running watch, up to the moment you run it, from 0.01 to 300 seconds. `OUTPUT` and the files without it work as for `hear record`. The watch goes on.
+
+If the watch does not hold that much yet, the command fails with `insufficient_history`, and `availableSeconds` says how much there is. Nothing is saved then, or if nothing played in that time. In the result, `startSeconds` is the position since the watch began, so two parts can be put in relation.
+
+## hear status and hear stop
+
+```text
+hear status [--json]
+hear stop [--json]
+```
+
+`hear status` shows whether a watch is running, what it listens to and how much can be saved. No watch is an answer, not an error. `hear stop` ends the watch and returns once nothing is captured any more. Without a watch it fails with `not_watching`.
+
 ## Sound, quiet and clipping
 
 `wait`, `record --until-silence`, `monitor` and `assert` measure the original channels in steps of 20 ms, for live sound and files alike.

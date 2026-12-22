@@ -3,6 +3,7 @@
 
 pub mod cli;
 pub mod commands;
+pub mod control;
 pub mod events;
 pub mod output;
 pub mod text;
@@ -44,6 +45,22 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
             finish(output, commands::monitor::run(&args, output))
         }
         Command::Stream(args) => finish(Output::Human, commands::stream::run(&args)),
+        Command::Watch(args) => {
+            let output = Output::new(args.format.json, args.format.events);
+            finish(output, commands::watch::run(&args, output))
+        }
+        Command::Status(args) => {
+            let output = Output::new(args.json, false);
+            finish(output, commands::watch::status(output))
+        }
+        Command::Last(args) => {
+            let output = Output::new(args.json, false);
+            finish(output, commands::watch::last(&args, output))
+        }
+        Command::Stop(args) => {
+            let output = Output::new(args.json, false);
+            finish(output, commands::watch::stop(output))
+        }
         Command::Devices(args) => {
             let output = Output::new(args.json, false);
             finish(output, commands::targets::devices(output))

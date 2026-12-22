@@ -23,6 +23,7 @@ Examples:
   hear 5 --app Music        Record only what one application plays
   hear record 30 take.mp3   Record 30 seconds to take.mp3
   hear wait --app Music     Wait until an application makes a sound
+  hear watch                Keep the last minute, to save with `hear last 15`
   hear cut mix.flac 1:05 1:12 hook.wav
   hear record --help        Show every recording option"
 )]
@@ -43,6 +44,14 @@ pub enum Command {
     Monitor(MonitorArgs),
     /// Write raw samples to a pipe.
     Stream(StreamArgs),
+    /// Keep the last minute of sound in memory until stopped.
+    Watch(WatchArgs),
+    /// Save the most recent sound of a running watch.
+    Last(LastArgs),
+    /// Show whether a watch is running and what it holds.
+    Status(ListArgs),
+    /// End a running watch.
+    Stop(ListArgs),
     /// List the outputs that can be recorded.
     Devices(ListArgs),
     /// List the applications that use audio.
@@ -277,6 +286,66 @@ pub struct StreamArgs {
 pub enum PcmFormat {
     /// 32-bit float, little-endian
     F32le,
+}
+
+#[derive(Debug, Args)]
+#[command(after_help = "\
+Runs until Ctrl-C or `hear stop`, also when the program that reads its output is
+gone. Meanwhile `hear last` saves what was just heard and `hear status` shows how
+much there is. Only you can reach your watch, and you can run one at a time.
+
+The sound stays in memory and is gone when the watch ends. Nothing is written to
+disk until you save it. Lost audio also discards what came before it.
+
+Examples:
+  hear watch                       Keep the last 60 seconds
+  hear watch --buffer 5:00 --app Music
+  hear last 15 --json              Save the last 15 of them
+
+Exit status: 0 stopped with `hear stop`, 1 failure, 2 usage, 130 interrupted.")]
+pub struct WatchArgs {
+    /// How much to keep, from 1 to 300 seconds.
+    #[arg(long, value_name = "SECONDS", value_parser = time::parse_duration, default_value = "60")]
+    pub buffer: f64,
+
+    #[command(flatten)]
+    pub format: FormatArgs,
+
+    #[command(flatten)]
+    pub target: TargetArgs,
+}
+
+#[derive(Debug, Args)]
+#[command(after_help = "\
+Saves sound that has already played, up to the moment you run this. It needs a
+running `hear watch`, which goes on. If the watch does not hold that much, the
+error says how much it has and nothing is saved.
+
+Without OUTPUT, the recording is a private WAV file in the temporary directory
+that stays until you remove it. The extension of OUTPUT chooses the format.
+Every format but wav needs FFmpeg, and an existing file is never replaced.
+
+Examples:
+  hear last 15
+  hear last 30s chime.mp3 --stereo
+
+Exit status: 0 success, 1 failure, 2 usage, 130 interrupted.")]
+pub struct LastArgs {
+    /// How much to save in seconds or MM:SS, from 0.01 to 300.
+    #[arg(value_name = "DURATION", value_parser = time::parse_duration)]
+    pub seconds: f64,
+
+    /// File to create. Its extension chooses the format.
+    #[arg(value_name = "OUTPUT")]
+    pub output: Option<PathBuf>,
+
+    /// Keep two channels instead of mixing down to mono.
+    #[arg(long)]
+    pub stereo: bool,
+
+    /// Print one JSON object when done.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]
