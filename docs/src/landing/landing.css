@@ -1,0 +1,610 @@
+/* The landing page: chart paper, four inks and a yellow marker. One second is
+   one column of the grid wherever sound is drawn. */
+
+:root,
+:root[data-theme="light"] {
+  --paper: #edf2ec;
+  --grid: #d3ddd4;
+  --ink: #121a17;
+  --soft: #4d5a54;
+  --marker: #ffe04a;
+  --on-marker: #121a17;
+  --music: #2a3fe0;
+  --meeting: #007a55;
+  --game: #cf2b14;
+  --mail: #a1158f;
+  --blend: multiply;
+}
+
+:root[data-theme="dark"] {
+  --paper: #0d1412;
+  --grid: #1f2b27;
+  --ink: #eef3ec;
+  --soft: #9fada6;
+  --marker: #ffe04a;
+  --on-marker: #121a17;
+  --music: #8b9bff;
+  --meeting: #35d29a;
+  --game: #ff6a4d;
+  --mail: #ff8be9;
+  --blend: normal;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  --gutter: clamp(1.125rem, 3.4vw, 3.25rem);
+  --mono: "Martian Mono Variable", ui-monospace, Menlo, monospace;
+  margin: 0;
+  overflow-x: clip;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1.0625rem/1.55 "Anybody Variable", system-ui, sans-serif;
+  font-stretch: 96%;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, p, pre, ol, ul, dl, dd, fieldset, legend {
+  margin: 0;
+  padding: 0;
+}
+
+h1, h2 {
+  font-weight: 800;
+  font-stretch: 74%;
+  letter-spacing: -0.015em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: clamp(2.5rem, 5.6vw, 5rem);
+}
+
+h3 {
+  font-size: 1.5rem;
+  font-weight: 750;
+  font-stretch: 84%;
+  line-height: 1.15;
+}
+
+code, pre {
+  font-family: var(--mono);
+  font-stretch: 75%;
+}
+
+pre {
+  overflow-x: auto;
+  font-size: 0.875rem;
+  line-height: 1.75;
+}
+
+p code {
+  font-size: 0.88em;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 3px;
+}
+
+button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--music);
+  outline-offset: 3px;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.prompt {
+  color: var(--soft);
+  user-select: none;
+}
+
+.skip {
+  position: absolute;
+  z-index: 20;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--marker);
+  color: var(--on-marker);
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+/* Inks */
+.ink {
+  fill: none;
+  stroke: var(--pen, currentColor);
+  stroke-width: max(1.15px, 0.08vw);
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  mix-blend-mode: var(--blend);
+}
+
+.ink--Music, .pen--Music { --pen: var(--music); }
+.ink--Meeting, .pen--Meeting { --pen: var(--meeting); }
+.ink--MyGame, .pen--MyGame { --pen: var(--game); }
+.ink--Mail, .pen--Mail { --pen: var(--mail); }
+
+/* Top */
+.top {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 2.4vw, 2rem);
+  padding: 1.1rem var(--gutter);
+}
+
+.top__name {
+  margin-right: auto;
+  font-size: 2rem;
+  text-decoration: none;
+}
+
+.wordmark {
+  display: inline-flex;
+  font-weight: 850;
+  letter-spacing: -0.01em;
+  line-height: 0.9;
+}
+
+.top nav {
+  display: flex;
+  gap: clamp(1rem, 2.4vw, 2rem);
+}
+
+.top nav a {
+  padding: 0.4rem 0;
+  text-decoration: none;
+}
+
+.top nav a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+}
+
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.theme-toggle__icon {
+  display: none;
+}
+
+.theme-toggle__icon svg {
+  display: block;
+  width: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.theme-toggle[data-theme-mode="system"] .theme-toggle__icon--system,
+.theme-toggle[data-theme-mode="light"] .theme-toggle__icon--light,
+.theme-toggle[data-theme-mode="dark"] .theme-toggle__icon--dark {
+  display: block;
+}
+
+/* Hero */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(28vw, 23.5rem);
+  gap: 2rem clamp(1.5rem, 3vw, 4rem);
+  align-items: end;
+  padding: clamp(1.5rem, 3vw, 2.75rem) var(--gutter) clamp(2rem, 3.4vw, 3rem);
+}
+
+.hero h1 {
+  font-size: clamp(3.1rem, 6.5vw, 8rem);
+  line-height: 0.95;
+}
+
+/* As wide as the word at rest, so that nothing moves while its letters do. */
+.hero__loud {
+  display: inline-block;
+  width: 4.21em;
+  white-space: nowrap;
+}
+
+.hero__loud span {
+  font-stretch: 100%;
+  animation: swell 1.5s calc(var(--n) * 70ms + 0.35s) backwards;
+}
+
+@keyframes swell {
+  0% { font-stretch: 50%; }
+  35% { font-stretch: 128%; }
+  65% { font-stretch: 84%; }
+  100% { font-stretch: 100%; }
+}
+
+.hero__side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.1rem;
+}
+
+.copy {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  border: 2px solid var(--ink);
+}
+
+.copy code {
+  min-width: 0;
+  padding: 0.75rem 0.9rem;
+  overflow-x: auto;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.copy button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  padding: 0;
+  border: 0;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.copy button[hidden],
+.copy__done,
+.is-copied .copy__idle {
+  display: none;
+}
+
+.is-copied .copy__done {
+  display: block;
+}
+
+.copy svg {
+  width: 1.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.copy button:hover {
+  background: var(--marker);
+  color: var(--on-marker);
+}
+
+/* The minute */
+.minute__desk {
+  padding: 0 var(--gutter) 1.5rem;
+}
+
+.minute__about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+}
+
+.minute h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-stretch: 90%;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+.pens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  border: 0;
+}
+
+.pen {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  cursor: pointer;
+}
+
+.pen input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pen span {
+  border-bottom: 4px solid transparent;
+  color: var(--pen, var(--ink));
+  font-weight: 650;
+}
+
+.pen input:checked + span {
+  border-color: currentColor;
+}
+
+.pen input:focus-visible + span {
+  outline: 3px solid var(--music);
+  outline-offset: 4px;
+}
+
+.minute__commands {
+  display: grid;
+  grid-template-columns: minmax(0, auto) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 0.75rem 1.75rem;
+  margin-top: 0.75rem;
+}
+
+.minute__commands pre {
+  font-size: clamp(0.8rem, 1.25vw, 1.0625rem);
+}
+
+.minute__commands b {
+  font-weight: 700;
+}
+
+.minute__commands mark {
+  padding: 0.12em 0.3em;
+  background: var(--marker);
+  color: var(--on-marker);
+}
+
+.minute__size {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.play {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 8.4rem;
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  border: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 650;
+}
+
+.play[hidden] {
+  display: none;
+}
+
+.play:hover {
+  background: var(--marker);
+  color: var(--on-marker);
+}
+
+.play svg {
+  width: 0.8rem;
+  fill: currentColor;
+}
+
+.play__stop,
+.play.is-playing .play__go {
+  display: none;
+}
+
+.play.is-playing .play__stop {
+  display: block;
+}
+
+.chart {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 1.25rem 0;
+  border-block: 2px solid var(--ink);
+  background: repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 10%);
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.chart__part {
+  position: relative;
+  height: clamp(3.4rem, 7.6vh, 5rem);
+}
+
+.chart__part svg {
+  position: absolute;
+  inset: -12% 0;
+  width: 100%;
+  height: 124%;
+  overflow: visible;
+  pointer-events: none;
+  animation: draw 0.55s linear calc((var(--row) * 2 + var(--column)) * 0.11s) both;
+}
+
+@keyframes draw {
+  from { clip-path: inset(-60% 100% -60% 0); }
+  to { clip-path: inset(-60% 0 -60% 0); }
+}
+
+.chart__rest {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1px;
+  opacity: 0.35;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart .ink {
+  transform-origin: 0 0;
+  transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.2, 1), opacity 0.45s;
+}
+
+.chart[data-only="Music"] .ink:not(.ink--Music),
+.chart[data-only="Meeting"] .ink:not(.ink--Meeting),
+.chart[data-only="MyGame"] .ink:not(.ink--MyGame),
+.chart[data-only="Mail"] .ink:not(.ink--Mail) {
+  opacity: 0;
+  transform: scaleY(0);
+}
+
+.chart__time {
+  position: absolute;
+  z-index: 1;
+  top: -0.1rem;
+  left: 0;
+  padding: 0.2rem 0.4rem;
+  color: var(--soft);
+  text-shadow: 0 0 2px var(--paper), 0 0 2px var(--paper), 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 4px var(--paper);
+  font: 400 0.6875rem/1 var(--mono);
+  font-stretch: 75%;
+}
+
+@media (min-width: 641px) {
+  .chart__part:nth-child(even) .chart__time {
+    display: none;
+  }
+}
+
+.chart__mark {
+  position: absolute;
+  inset: 0 auto;
+  background: var(--marker);
+}
+
+.chart__mark[hidden] {
+  display: none;
+}
+
+.chart__mark.is-start::before,
+.chart__mark.is-end::after {
+  position: absolute;
+  inset: -5px auto -5px 0;
+  width: 3px;
+  background: var(--ink);
+  content: "";
+  cursor: ew-resize;
+}
+
+.chart__mark.is-end::after {
+  right: 0;
+  left: auto;
+}
+
+:root[data-theme="dark"] .chart__mark {
+  background: color-mix(in srgb, var(--marker) 26%, transparent);
+}
+
+:root[data-theme="dark"] .chart__mark::before,
+:root[data-theme="dark"] .chart__mark::after {
+  background: var(--marker);
+}
+
+.chart__name {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% - 0.6rem);
+  min-height: 1.5rem;
+  padding: 0 0.4rem;
+  border: 0;
+  background: var(--pen);
+  color: var(--paper);
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.5rem;
+  white-space: nowrap;
+  transition: opacity 0.3s;
+}
+
+.chart__name:hover {
+  background: var(--ink);
+}
+
+.chart[data-only="Music"] .chart__name:not(.ink--Music),
+.chart[data-only="Meeting"] .chart__name:not(.ink--Meeting),
+.chart[data-only="MyGame"] .chart__name:not(.ink--MyGame),
+.chart[data-only="Mail"] .chart__name:not(.ink--Mail) {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.chart__head {
+  position: absolute;
+  z-index: 3;
+  inset: -4px auto -4px 0;
+  width: 2px;
+  background: var(--game);
+  opacity: 0;
+}
+
+.minute__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+  padding: 0.9rem var(--gutter) 0;
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.edges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.edges[hidden] {
+  display: none;
+}
+
+.edges label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.edges input {
+  width: 9rem;
+  accent-color: var(--ink);
+}

@@ -1,0 +1,350 @@
+/* The sections below the minute. */
+
+/* Ways to use it */
+.ways {
+  padding-top: clamp(6rem, 12vw, 11rem);
+}
+
+.ways__head {
+  display: grid;
+  gap: 1.25rem;
+  padding: 0 var(--gutter) clamp(2.5rem, 5vw, 4.5rem);
+}
+
+.ways__head p,
+.agents__say p {
+  max-width: 36rem;
+  font-size: 1.1875rem;
+}
+
+.strip {
+  display: grid;
+  grid-template-columns: minmax(20rem, 2fr) 3fr;
+  border-top: 1px solid var(--ink);
+}
+
+.strip:last-child {
+  border-bottom: 1px solid var(--ink);
+}
+
+.strip__text {
+  display: grid;
+  align-content: center;
+  gap: 0.65rem;
+  padding: 1.9rem 2rem 1.9rem var(--gutter);
+}
+
+.strip__text p {
+  max-width: 30rem;
+  color: var(--soft);
+}
+
+.strip pre {
+  white-space: pre-wrap;
+}
+
+.said {
+  color: var(--game);
+}
+
+.strip__paper {
+  position: relative;
+  min-height: 13rem;
+  background: repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px calc(100% / var(--columns)));
+}
+
+.strip__paper svg {
+  position: absolute;
+  z-index: 1;
+  inset: 3.1rem 0 1.6rem;
+  width: 100%;
+  height: calc(100% - 4.7rem);
+  overflow: visible;
+}
+
+.is-waiting svg { clip-path: inset(-60% 100% -60% 0); }
+.is-waiting > span { opacity: 0; }
+.is-drawn svg { clip-path: inset(-60% 0 -60% 0); transition: clip-path 1.3s linear; }
+.is-drawn > span { opacity: 1; transition: opacity 0.3s 1.15s; }
+
+.flag {
+  position: absolute;
+  inset: 0 auto 0 0;
+  padding: 0.7rem 0 0 0.6rem;
+  border-left: 3px solid var(--ink);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.span {
+  position: absolute;
+  inset: 0 auto;
+  border-inline: 3px solid var(--ink);
+  background: var(--marker);
+}
+
+.span b {
+  position: absolute;
+  top: 0.7rem;
+  left: 0.6rem;
+  color: var(--on-marker);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+:root[data-theme="dark"] .span {
+  border-color: var(--marker);
+  background: color-mix(in srgb, var(--marker) 22%, transparent);
+}
+
+:root[data-theme="dark"] .span b {
+  color: var(--marker);
+}
+
+.limit {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 2px solid var(--ink);
+}
+
+.limit--top { top: 3.1rem; }
+.limit--bottom { bottom: 1.6rem; }
+
+.limit b {
+  position: absolute;
+  right: 1rem;
+  bottom: 0.35rem;
+  font-weight: 650;
+}
+
+/* Agents */
+.agents {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(2.5rem, 5vw, 4.5rem) clamp(2rem, 5vw, 5rem);
+  margin-top: clamp(6rem, 12vw, 11rem);
+  padding: clamp(4rem, 8vw, 7.5rem) var(--gutter);
+  background: var(--marker);
+  color: var(--on-marker);
+}
+
+.agents__say {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+}
+
+.agents h2 {
+  grid-column: 1 / -1;
+  max-width: 13em;
+  font-size: clamp(2.75rem, 7.4vw, 7rem);
+}
+
+.agents__show {
+  display: grid;
+  align-content: start;
+  gap: 2.25rem;
+}
+
+.cue {
+  position: relative;
+  height: 15rem;
+  background: #121a17;
+  color: #eef3ec;
+}
+
+.cue svg {
+  position: absolute;
+  inset: 3rem 0;
+  width: 100%;
+  height: calc(100% - 6rem);
+  overflow: visible;
+}
+
+.cue .ink {
+  --pen: #ff6a4d;
+  mix-blend-mode: normal;
+}
+
+.cue b, .cue__after {
+  position: absolute;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.cue__before {
+  position: absolute;
+  inset: 0 80% 0 0;
+  background: repeating-linear-gradient(-55deg, transparent 0 7px, #33403a 7px 8px);
+}
+
+.cue__before b { bottom: 0.8rem; left: 0.9rem; }
+
+.cue__ready {
+  position: absolute;
+  inset: 0 auto 0 20%;
+  border-left: 3px solid #ffe04a;
+  color: #ffe04a;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  font-stretch: 75%;
+}
+
+.cue__ready b { top: 0.9rem; left: 0.75rem; }
+
+.cue__after { bottom: 0.8rem; left: calc(20% + 0.9rem); }
+
+.cue__done {
+  position: absolute;
+  inset: 0 0 0 80%;
+  border-left: 3px solid #eef3ec;
+  background: #121a17;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  font-stretch: 75%;
+}
+
+.cue__done b { top: 0.9rem; right: calc(100% + 0.75rem); }
+
+.verdicts {
+  grid-column: 1 / -1;
+}
+
+.verdicts ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem;
+  margin-top: 1.5rem;
+  list-style: none;
+}
+
+.verdicts li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 0.25rem 1.1rem;
+  padding-top: 1rem;
+  border-top: 3px solid currentColor;
+}
+
+.verdicts__status {
+  grid-row: span 2;
+  font-size: 6.5rem;
+  font-weight: 850;
+  font-stretch: 60%;
+  line-height: 0.82;
+}
+
+.verdicts strong {
+  font-size: 1.25rem;
+}
+
+/* What stays silent */
+.flat {
+  padding: clamp(6rem, 12vw, 11rem) 0 0;
+}
+
+.flat h2,
+.flat > p {
+  padding: 0 var(--gutter);
+}
+
+.flat > p {
+  max-width: calc(40rem + 2 * var(--gutter));
+}
+
+.flat dl {
+  margin: clamp(2rem, 4vw, 3.5rem) 0 2.5rem;
+}
+
+.flat dl div {
+  display: grid;
+  grid-template-columns: minmax(20rem, 2fr) 3fr;
+  align-items: end;
+  padding-top: 2.6rem;
+  border-bottom: 2px solid var(--ink);
+}
+
+.flat dt {
+  padding: 0 1rem 0.35rem var(--gutter);
+  font-size: 1.5rem;
+  font-weight: 750;
+  font-stretch: 84%;
+}
+
+.flat dd {
+  padding: 0 var(--gutter) 0.5rem 0;
+}
+
+/* Install */
+.install {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 3.5rem clamp(2rem, 6vw, 6rem);
+  padding: clamp(6rem, 12vw, 11rem) var(--gutter);
+}
+
+.install__how {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.75rem;
+}
+
+.install__how p {
+  max-width: 38rem;
+}
+
+.copy--big button {
+  width: 4rem;
+}
+
+.copy--big code {
+  padding: 1.2rem 1.25rem;
+  font-size: clamp(0.875rem, 1.5vw, 1.1875rem);
+}
+
+.tried ul {
+  margin: 1rem 0 1.5rem;
+  list-style: none;
+}
+
+.tried li {
+  padding: 1.1rem 0 1.4rem;
+  border-top: 3px solid var(--meeting);
+}
+
+.tried li.tried--no {
+  border-top: 3px dashed var(--soft);
+}
+
+.tried li p {
+  color: var(--soft);
+}
+
+/* End */
+.end {
+  display: grid;
+  overflow: hidden;
+  border-top: 2px solid var(--ink);
+}
+
+.end nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  padding: 1.5rem var(--gutter) 0;
+}
+
+.end nav span {
+  margin-left: auto;
+  color: var(--soft);
+}
+
+.end .wordmark {
+  justify-content: center;
+  margin: 0.1em 0 -0.045em;
+  font-size: 37vw;
+  line-height: 0.82;
+}

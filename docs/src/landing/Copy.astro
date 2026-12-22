@@ -1,0 +1,19 @@
+---
+// A command with a button that copies it. Without scripts there is no button.
+interface Props {
+  command: string;
+  big?: boolean;
+}
+const { command, big = false } = Astro.props;
+---
+
+<div class:list={["copy", big && "copy--big"]}>
+  <code>{command}</code>
+  <button type="button" data-copy={command} aria-label="Copy the command" title="Copy" hidden>
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      <path class="copy__idle" d="M7 7h10v10H7zM13 7V3H3v10h4" />
+      <path class="copy__done" d="M3.5 10.5l4.5 4.5 8.5-10" />
+    </svg>
+  </button>
+  <span class="hidden" role="status"></span>
+</div>

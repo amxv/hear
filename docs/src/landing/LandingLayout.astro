@@ -1,0 +1,73 @@
+---
+// A page of its own instead of ZueDocs' BaseLayout, which brings the styles and
+// fonts of the docs. The theme choice, the metadata and the accent that ZueDocs
+// reads from the built page stay the same.
+import "@fontsource-variable/anybody/wdth.css";
+import "@fontsource-variable/martian-mono/wdth.css";
+import display from "@fontsource-variable/anybody/files/anybody-latin-wdth-normal.woff2?url";
+import ThemeToggle from "zuedocs/components/ThemeToggle.astro";
+import { siteConfig } from "../data/docs";
+import Wordmark from "./Wordmark.astro";
+import "./landing.css";
+import "./sections.css";
+import "./narrow.css";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site).toString();
+const image = new URL("/home-card.png", Astro.site).toString();
+---
+
+<!doctype html>
+<html lang="en" style={`--site-accent:${siteConfig.accentColor};--site-accent-dark:${siteConfig.accentColorDark}`}>
+  <head>
+    <script is:inline>
+      (() => {
+        const stored = window.localStorage.getItem("zuedocs-theme-mode");
+        const mode = stored === "light" || stored === "dark" ? stored : "system";
+        const dark = mode === "system" ? window.matchMedia("(prefers-color-scheme: dark)").matches : mode === "dark";
+        document.documentElement.dataset.themeMode = mode;
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      })();
+    </script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:site_name" content={siteConfig.name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={title} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="sitemap" href="/sitemap.xml" />
+    <link rel="preload" href={display} as="font" type="font/woff2" crossorigin />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the page</a>
+    <header class="top">
+      <a class="top__name" href="/" aria-label="hear, home"><Wordmark /></a>
+      <nav aria-label="Primary">
+        <a href="/docs">Docs</a>
+        <a href="#agents" class="top__wide">For agents</a>
+        <a href="#install">Install</a>
+        <a href={siteConfig.repoUrl}>GitHub</a>
+      </nav>
+      <ThemeToggle />
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+  </body>
+</html>

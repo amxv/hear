@@ -1,0 +1,24 @@
+---
+// One way to use hear, beside a drawing of what it does.
+interface Props {
+  title: string;
+  figure: { app: string; path: string; seconds: number };
+  steps?: number;
+  /** Seconds between two lines of the grid. */
+  column?: number;
+}
+const { title, figure, steps = 960, column = 1 } = Astro.props;
+---
+
+<article class="strip">
+  <div class="strip__text">
+    <h3>{title}</h3>
+    <slot />
+  </div>
+  <div class="strip__paper" style={`--columns:${figure.seconds / column}`} data-draw>
+    <svg viewBox={`0 -50 ${steps} 100`} preserveAspectRatio="none" aria-hidden="true">
+      <path class={`ink ink--${figure.app}`} d={figure.path} />
+    </svg>
+    <slot name="marks" />
+  </div>
+</article>

@@ -1,0 +1,6 @@
+---
+// The name with the widths of a sound: it swells, holds and fades.
+const letters = [["h", 62], ["e", 150], ["a", 112], ["r", 50]] as const;
+---
+
+<span class="wordmark" aria-hidden="true">{letters.map(([letter, width]) => <span style={`font-stretch:${width}%`}>{letter}</span>)}</span>

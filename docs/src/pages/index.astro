@@ -1,108 +1,221 @@
 ---
-import { getCollection } from "astro:content";
-import BaseLayout from "zuedocs/layouts/BaseLayout.astro";
-import { primaryNav, siteConfig } from "../data/docs";
+import { clipped, following, lastMinute, several, triggered, waiting } from "../landing/figures";
+import Copy from "../landing/Copy.astro";
+import LandingLayout from "../landing/LandingLayout.astro";
+import Minute from "../landing/Minute.astro";
+import Strip from "../landing/Strip.astro";
+import Wordmark from "../landing/Wordmark.astro";
+import { siteConfig } from "../data/docs";
 
-const docs = (await getCollection("docs")).sort((a, b) => a.data.order - b.data.order);
+const fixed = (seconds: number, digits = 3) => seconds.toFixed(digits);
+const install = "npm i -g @amxv/hear";
 
-const proofPoints = [
-  {
-    title: "Knows when to start",
-    body: "An event says when hear is listening, so a script can trigger a short sound without guessing a delay."
-  },
-  {
-    title: "Whole or nothing",
-    body: "Lost audio, silence and interruptions are errors. A file that exists is a complete recording."
-  },
-  {
-    title: "One application at a time",
-    body: "Name an application to record it alone. It can start playing long after hear starts listening."
-  },
-  {
-    title: "Answers about sound",
-    body: "Wait until a sound begins, record until it ends, or check that something is audible and nothing clips. An uncertain answer is an error."
-  },
-  {
-    title: "The last minute, if you want it",
-    body: "Leave hear watch open and save what you just heard. The history stays in memory and ends with the command."
-  },
-  {
-    title: "Sized for listening models",
-    body: "Long recordings become consecutive files under 50 MiB each, with every sample kept."
-  },
-  {
-    title: "Several clips at once",
-    body: "One command cuts up to eight parts from a file, each on the exact time you name, and saves all of them or none."
-  },
-  {
-    title: "Nothing in the background",
-    body: "hear records when you ask and exits. It opens no microphone and sends nothing anywhere."
-  }
+// With --until-silence 2s a file starts 250 ms before the sound.
+const fileStart = following.soundAt - 0.25;
+const fileEnd = following.quietAt + 2;
+
+const cuts = [
+  { name: "a.wav", start: 0.3, end: 3.5 },
+  { name: "b.wav", start: 5.7, end: 7.7 },
+  { name: "c.wav", start: 11.2, end: 12.8 }
 ];
+
+const verdicts = [
+  { status: 0, title: "True", body: "There was sound, or nothing clipped." },
+  { status: 3, title: "False", body: "hear measured all of it, and it was not so." },
+  { status: 1, title: "Could not tell", body: "The app quit, or audio was lost. That is an error and not an answer." }
+];
+
+const trigger = `hear 3 --app MyGame --events | while read -r event; do
+  case "$event" in
+    *'"event":"ready"'*) ./trigger-sound & ;;
+    *'"event":"complete"'* | *'"event":"error"'*) echo "$event" ;;
+  esac
+done`;
 ---
 
-<BaseLayout
-  title={`${siteConfig.name} | ${siteConfig.strapline}`}
-  description={siteConfig.description}
-  siteConfig={siteConfig}
-  primaryNav={primaryNav}
+<LandingLayout
+  title="hear: record what your computer is playing"
+  description="A command for people and AI agents that records, checks and cuts the sound a computer is playing."
 >
-  <section class="hero shell">
-    <div class="hero__copy">
-      <p class="section-label">Command line audio</p>
-      <h1>Record what your computer is playing.</h1>
-      <p class="hero__lede">
-        hear saves computer sound from a terminal or an agent, and tells you exactly what it
-        captured. It can wait for a sound, check it, and keep what you just heard.
-      </p>
-      <div class="hero__actions">
-        <a class="button button--solid" href="/docs/install">Install</a>
-        <a class="button button--ghost" href="/docs/quickstart">Quickstart</a>
-      </div>
-    </div>
-    <aside class="hero__panel">
-      <p class="hero__panel-label">Try it</p>
-      <div class="hero__terminal">
-        <span>$ hear 5</span>
-        <span>$ hear 5 --app Music</span>
-        <span>$ hear wait --app Music</span>
-        <span>$ hear assert take.wav --no-clipping</span>
-        <span>$ hear cut mix.flac 1:05 1:12 hook.mp3</span>
-      </div>
-    </aside>
-  </section>
-
-  <section class="shell section-grid">
-    <div class="section-heading">
-      <p class="section-label">How it behaves</p>
-      <h2>Made to be scripted.</h2>
+  <section class="hero">
+    <h1>
+      Record what your<br /> computer is{" "}
+      <span class="hidden">playing.</span><span class="hero__loud" aria-hidden="true">{[..."playing."].map((letter, index) => <span data-letter style={`--n:${index}`}>{letter}</span>)}</span>
+    </h1>
+    <div class="hero__side">
       <p>
-        Every result has a stable JSON form, and every failure has a code and a next step.
+        hear is a command for people and AI agents. It records the sound of your computer, or of
+        one app alone. It tells you whether anything could be heard, and cuts out the part you need.
       </p>
-    </div>
-    <div class="proof-grid">
-      {proofPoints.map((item) => (
-        <article class="proof-card">
-          <h3>{item.title}</h3>
-          <p>{item.body}</p>
-        </article>
-      ))}
+      <Copy command={install} />
+      <p class="hero__links"><a href="/docs/quickstart">Make a first recording</a></p>
     </div>
   </section>
 
-  <section class="shell docs-teaser">
-    <div class="section-heading">
-      <p class="section-label">Documentation</p>
-      <h2>Make a recording, then look up the details.</h2>
+  <Minute />
+
+  <section class="ways" aria-labelledby="ways-title">
+    <header class="ways__head">
+      <h2 id="ways-title">Sounds don’t keep a schedule.</h2>
+      <p>So hear can wait for one, follow it to its end, or reach back for the one you missed.</p>
+    </header>
+
+    <Strip title="Wait for it" figure={waiting}>
+      <pre><code><span class="prompt">$ </span>hear wait --app MyGame</code></pre>
+      <p>Returns when a sound begins, and says when that was. The app can be silent until then.</p>
+      <Fragment slot="marks">
+        <span class="flag" style={`left:${waiting.share(waiting.soundAt)}`}>Sound began at {fixed(waiting.soundAt)} s</span>
+      </Fragment>
+    </Strip>
+
+    <Strip title="Let silence end it" figure={following}>
+      <pre><code><span class="prompt">$ </span>hear record --until-silence 2s</code></pre>
+      <p>The file starts 250 ms before the sound and ends after the silence you asked for. Short pauses stay in.</p>
+      <Fragment slot="marks">
+        <span class="span" style={`left:${following.share(fileStart)};width:${following.share(fileEnd - fileStart)}`}><b>One file, {fixed(fileEnd - fileStart, 2)} s</b></span>
+      </Fragment>
+    </Strip>
+
+    <Strip title="Reach back" figure={lastMinute} steps={1200} column={10}>
+      <pre><code><span class="prompt">$ </span>hear watch
+<span class="prompt">$ </span>hear last 15</code></pre>
+      <p>Leave a watch open and it keeps the last minute in memory. When something was worth keeping, save the end of it.</p>
+      <Fragment slot="marks">
+        <span class="span span--end" style="left:75%;width:25%"><b>The last 15 s</b></span>
+      </Fragment>
+    </Strip>
+
+    <Strip title="Check it" figure={clipped}>
+      <pre><code><span class="prompt">$ </span>hear assert take.wav --no-clipping
+<span class="said">failed: clipping at {fixed(clipped.clippingAt ?? 0)} s · peak {fixed(clipped.peak, 1)} dBFS</span></code></pre>
+      <p>Is there sound? Does anything clip? The exit status answers, for a file or for live sound.</p>
+      <Fragment slot="marks">
+        <span class="limit limit--top"><b>Full scale</b></span>
+        <span class="limit limit--bottom"></span>
+      </Fragment>
+    </Strip>
+
+    <Strip title="Cut it up" figure={several}>
+      <pre><code><span class="prompt">$ </span>hear cut take.wav {cuts.map((cut) => `${cut.start} ${cut.end} ${cut.name}`).join(" ")}</code></pre>
+      <p>Up to eight parts with one command. If one part fails, none is saved.</p>
+      <Fragment slot="marks">
+        {cuts.map((cut) => <span class="span" style={`left:${several.share(cut.start)};width:${several.share(cut.end - cut.start)}`}><b>{cut.name}</b></span>)}
+      </Fragment>
+    </Strip>
+  </section>
+
+  <section class="agents" id="agents" aria-labelledby="agents-title">
+    <h2 id="agents-title">Your agent never has to guess when to press play.</h2>
+    <div class="agents__say">
+      <p>
+        A short sound can be over before a recorder has started. With <code>--events</code>, hear
+        prints <code>ready</code> once it is listening. Everything played after that line is in the
+        file, with no sleep in the script.
+      </p>
+      <p>
+        Results are JSON with a published schema. Errors have stable codes, and a hint when there is
+        something to do about them. hear also brings a <code>SKILL.md</code> that teaches an agent the commands, and to
+        record only what you asked for.
+      </p>
+      <p><a href="/docs/scripts-and-agents">Scripts and agents</a></p>
     </div>
-    <div class="docs-teaser__grid">
-      {docs.map((entry) => (
-        <a class="docs-teaser__card" href={`/docs/${entry.id}`}>
-          <span>{entry.data.category}</span>
-          <h3>{entry.data.title}</h3>
-          <p>{entry.data.summary ?? entry.data.description}</p>
-        </a>
-      ))}
+    <div class="agents__show">
+      <div class="cue" role="img" aria-label="hear starts, prints ready, and only then the agent starts a sound. The whole sound is in the recording.">
+        <span class="cue__before"><b>hear starts</b></span>
+        <span class="cue__ready"><b>"event":"ready"</b></span>
+        <svg viewBox="0 -50 960 100" preserveAspectRatio="none"><path class="ink ink--MyGame" d={triggered.path} /></svg>
+        <span class="cue__after">your agent plays the sound</span>
+        <span class="cue__done"><b>"event":"complete"</b></span>
+      </div>
+      <pre tabindex="0" aria-label="A script that waits for ready"><code>{trigger}</code></pre>
+    </div>
+    <div class="verdicts">
+      <h3>Ask for an assertion, and the exit status is one of three answers.</h3>
+      <ol>
+        {verdicts.map(({ status, title, body }) => (
+          <li><span class="verdicts__status">{status}</span><strong>{title}</strong><p>{body}</p></li>
+        ))}
+      </ol>
     </div>
   </section>
-</BaseLayout>
+
+  <section class="flat" aria-labelledby="flat-title">
+    <h2 id="flat-title">Three lines that stay flat.</h2>
+    <dl>
+      <div><dt>Your microphone</dt><dd>hear opens no input device.</dd></div>
+      <div><dt>The network</dt><dd>It sends nothing anywhere. Recordings stay on your computer.</dd></div>
+      <div><dt>The background</dt><dd>When no command runs, nothing of hear is running.</dd></div>
+    </dl>
+    <p>
+      A recording of the whole computer has everything that plays in it, calls included. Name one
+      app with <code>--app</code> and only that app is recorded.
+    </p>
+  </section>
+
+  <section class="install" id="install" aria-labelledby="install-title">
+    <div class="install__how">
+      <h2 id="install-title">Install it, play something, run <span class="nowrap">hear 5.</span></h2>
+      <Copy command={install} big />
+      <p>
+        Or take the single program from <a href={`${siteConfig.repoUrl}/releases`}>GitHub Releases</a>.
+        On a Mac, first allow your terminal to record system audio. The{" "}
+        <a href="/docs/install">install guide</a> shows where. Recording to WAV needs nothing else.
+        MP3, FLAC and other formats, cutting and testing files use FFmpeg if you have it.
+      </p>
+    </div>
+    <div class="tried">
+      <h3>What we tried it on</h3>
+      <ul>
+        <li class="tried--yes"><strong>macOS 14.2 or later</strong><p>Tested on macOS 27.2 with Apple silicon. A single app is recorded on the default output only.</p></li>
+        <li class="tried--yes"><strong>Linux with PipeWire 0.3.65 or later</strong><p>Tested on Ubuntu 24.04 and Debian 12 and 13, with virtual outputs.</p></li>
+        <li class="tried--no"><strong>Windows 10 version 2004 or later</strong><p>It runs there, and working with files is tested on Windows Server 2025. Nobody has recorded a sound with it yet, so recording may work or not.</p></li>
+      </ul>
+      <p><a href="/docs/support">Everything tested, and everything not</a></p>
+    </div>
+  </section>
+
+  <footer class="end">
+    <nav aria-label="Documentation">
+      <a href="/docs/quickstart">Quickstart</a>
+      <a href="/docs/command-reference">Command reference</a>
+      <a href="/docs/scripts-and-agents">Scripts and agents</a>
+      <a href="/docs/changelog">Changelog</a>
+      <a href={siteConfig.repoUrl}>GitHub</a>
+      <span>Apache-2.0</span>
+    </nav>
+    <Wordmark />
+  </footer>
+</LandingLayout>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(button.dataset.copy!);
+      const status = button.parentElement!.querySelector('[role="status"]')!;
+      button.classList.add("is-copied");
+      status.textContent = "Copied";
+      setTimeout(() => {
+        button.classList.remove("is-copied");
+        status.textContent = "";
+      }, 1600);
+    });
+  }
+
+  // Each strip is drawn from left to right when it first comes into view.
+  const drawn = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue;
+        target.classList.add("is-drawn");
+        drawn.unobserve(target);
+      }
+    },
+    { threshold: 0.4 }
+  );
+  for (const paper of document.querySelectorAll("[data-draw]")) {
+    paper.classList.add("is-waiting");
+    drawn.observe(paper);
+  }
+</script>

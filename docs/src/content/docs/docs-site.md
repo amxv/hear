@@ -8,6 +8,12 @@ summary: The docs workspace, its checks and why only docs changes deploy it.
 
 For maintainers. The site is a separate Astro and [ZueDocs](https://github.com/amxv/zuedocs) workspace in `docs/` with its own Bun lockfile. The rest of the repository is Rust and needs no JavaScript.
 
+## Landing page
+
+The home page has a layout and styles of its own in `docs/src/landing/` and shares only the theme choice with the docs. `score.ts` makes every sound on it. The build draws those sounds and measures them by the rules of the [command reference](/docs/command-reference#sound-quiet-and-clipping), and the browser plays the same samples. So a changed sound changes its drawing and its numbers too. Nothing on the page was recorded with hear, and the page says so.
+
+Its commands and claims come from these docs. When a command, a requirement or a tested system changes, change the page as well. `docs/public/home-card.png` is the picture that shared links show. It is a screenshot of the page's top at 1200 by 630 pixels, made by hand.
+
 ## Checks
 
 ```bash

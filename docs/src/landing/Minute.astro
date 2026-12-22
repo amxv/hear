@@ -1,0 +1,61 @@
+---
+// One minute of sound on chart paper. Dragging over it writes the command that
+// would cut the same part, and the page can play it.
+import { segments, STEPS } from "./figures";
+import { apps, parts } from "./score";
+
+const clock = (seconds: number) => `0:${String(seconds).padStart(2, "0")}`;
+---
+
+<section class="minute" aria-labelledby="minute-title" data-minute>
+  <div class="minute__desk">
+    <div class="minute__about">
+      <h2 id="minute-title">A minute on a computer. Drag across a sound to cut it out.</h2>
+      <fieldset class="pens" data-pens>
+        <legend class="hidden">Which sound to record</legend>
+        <label class="pen"><input type="radio" name="app" value="" checked /><span>All sound</span></label>
+        {apps.map((app) => (
+          <label class={`pen pen--${app}`}><input type="radio" name="app" value={app} /><span>{app}</span></label>
+        ))}
+      </fieldset>
+    </div>
+    <div class="minute__commands">
+      <pre tabindex="0" aria-label="The commands for this selection"><code><span class="prompt">$ </span>hear record 60 minute.wav<b data-app></b>
+<span class="prompt">$ </span>hear cut minute.wav <mark data-start>0:26.1</mark> <mark data-end>0:27.9</mark> part.wav</code></pre>
+      <button type="button" class="play" data-play hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path class="play__go" d="M3 1.5v13l11-6.5z" /><path class="play__stop" d="M2.5 2.5h11v11h-11z" /></svg>
+        <span data-play-label>Play part</span>
+      </button>
+      <p class="minute__size" data-size>part.wav: 1.800 s, 168.8 KiB</p>
+    </div>
+  </div>
+
+  <div class="chart" data-chart>
+    {segments.map(({ start, pens }) => (
+      <div class="chart__part" data-segment={start} style={`--row:${Math.floor(start / 10)};--column:${(start / 5) % 2}`}>
+        <span class="chart__time" aria-hidden="true">{clock(start)}</span>
+        <i class="chart__mark" data-mark></i>
+        <svg viewBox={`0 -50 ${STEPS} 100`} preserveAspectRatio="none" aria-hidden="true">
+          <path class="chart__rest" d={`M0 0h${STEPS}`} />
+          {pens.map(({ app, path }) => <path class={`ink ink--${app}`} d={path} />)}
+        </svg>
+        {parts.filter((part) => part.start >= start && part.start < start + 5).map((part) => (
+          <button type="button" class={`chart__name ink--${part.app}`} data-part={part.name} style={part.start - start > 4 ? "right:0" : `left:${((part.start - start) / 5) * 100}%`}>{part.name}</button>
+        ))}
+        <i class="chart__head" data-head></i>
+      </div>
+    ))}
+  </div>
+
+  <div class="minute__foot">
+    <div class="edges" data-edges hidden>
+      <label>From <input type="range" min="0" max="59.9" step="0.1" value="26.1" data-edge="start" /></label>
+      <label>To <input type="range" min="0.1" max="60" step="0.1" value="27.9" data-edge="end" /></label>
+    </div>
+    <p>Your browser makes up this minute. hear did not record it, and nothing sounds until you press play or a name.</p>
+  </div>
+</section>
+
+<script>
+  import "./minute";
+</script>
