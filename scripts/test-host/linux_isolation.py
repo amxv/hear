@@ -199,6 +199,7 @@ check(
     moved == ["hear_test"] and all(map(only_wanted, found)),
     sources=moved,
     levels=found,
+    results=[found for found in (last, again) if "code" in found],
 )
 
 # Settings for PipeWire's own tools do not redirect a recording.

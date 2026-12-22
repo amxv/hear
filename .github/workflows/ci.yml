@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, gg/hear-rust] # Temporary, for one run.
+    branches: [main]
     paths:
       - ".github/workflows/ci.yml"
       - ".github/workflows/release.yml"
@@ -45,40 +45,68 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Temporary: the archives as the release builds them.
-  package:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: macos-15, target: aarch64-apple-darwin, minutes: 20 }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.minutes }}
-    permissions:
-      contents: read
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Rust 1.100.1
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+          components: clippy,rustfmt
+
+      - name: Install just and FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq just ffmpeg
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check bootstrap script syntax
+        run: python3 -m py_compile scripts/bootstrap.py
+
+      - name: Check
+        run: just check
+
+  # The Windows runner has an audio service but no output, so its live test covers
+  # only what works without one.
+  windows:
+    runs-on: windows-latest
     env:
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v6
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Rust 1.100.1
+        uses: dtolnay/rust-toolchain@stable
         with:
-          persist-credentials: false
-      - name: Install dist
-        if: runner.os != 'Windows'
-        run: curl --proto '=https' --tlsv1.2 -LsSf https://github.com/axodotdev/cargo-dist/releases/download/v0.32.0/cargo-dist-installer.sh | sh
-      - name: Install dist
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: irm https://github.com/axodotdev/cargo-dist/releases/download/v0.32.0/cargo-dist-installer.ps1 | iex
-      - name: Build
-        run: dist build --artifacts=local --target=${{ matrix.target }} --print=linkage
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - name: Check
-        run: python scripts/check_release.py target/distrib
-      - uses: actions/upload-artifact@v7
+          toolchain: 1.100.1
+          components: clippy
+
+      - name: Install FFmpeg and jsonschema
+        run: |
+          choco install ffmpeg-full --no-progress --yes
+          python -m pip install --quiet jsonschema
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build the release
+        run: cargo build --release --locked
+
+      - name: Lint
+        run: cargo clippy --workspace --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: Live test
+        env:
+          HEAR_TEST_SERVICE: "1"
+        run: python scripts/test-host/windows_targets.py "$PWD/target/release/hear.exe"
+
+      - name: Media players
         if: "!cancelled()"
-        with:
-          name: package-${{ matrix.target }}
-          path: target/distrib/hear-*.*
-          retention-days: 1
+        run: python scripts/test-host/windows_players.py "$PWD/target/release/hear.exe"

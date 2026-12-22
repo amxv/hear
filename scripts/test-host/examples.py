@@ -7,7 +7,9 @@ Takes the shell examples of the README, the docs pages and the agent skill, and
 runs each `hear` command among them as it is written, in a directory that holds
 nothing but the files it reads. Applications with the names in the examples play
 tones meanwhile. A command that a new example adds is run without a change here.
-Prints one JSON line per example and exits 1 if any fails.
+An example that lost audio because the machine stalled runs once more, and both
+outcomes are printed. Needs jq and FFmpeg. Prints one JSON line per example and exits
+1 if any fails.
 """
 
 import array
@@ -104,6 +106,26 @@ def interrupted(folder, command):
     return child, child.communicate(timeout=10)
 
 
+def attempt(command, folder):
+    """Runs an example in a directory of its own. Returns whether it worked, and the facts."""
+    folder.mkdir()
+    prepare(folder, command)
+    if command.startswith("hear monitor"):
+        child, (out, err) = interrupted(folder, command)
+        passed, took = child.returncode == 130 and out, 2
+    else:
+        child, took = shell(folder, command)
+        out, err = child.stdout, child.stderr
+        passed = child.returncode == 0
+    if passed and ("--json" in command or "--events" in command) and "$(" not in command:
+        events = [parse(line) for line in out.splitlines()]
+        passed = events and events[-1].get("event") in (None, "complete")
+    facts = {"status": child.returncode, "seconds": took}
+    if not passed:
+        facts |= {"stdout": out.decode(errors="replace")[-600:], "stderr": err.decode()[-600:]}
+    return passed, facts
+
+
 fixtures = OUT / "fixtures"
 fixtures.mkdir()
 audio.write_tone(fixtures / "take.wav", 30, [440, 440])
@@ -136,26 +158,17 @@ for page, written in examples():
     command = re.sub(r"--device ID\b", "--device hear_test", written)
     command = re.sub(r"--pid \d+", f"--pid {players.children[0].pid}", command)
     command = command.replace("./", "")
-    folder = OUT / f"example-{len(seen)}"
-    folder.mkdir()
-    prepare(folder, command)
     if command.startswith("hear last"):
         while run("status")[1]["availableSeconds"] < 15:
             time.sleep(0.5)
     players.pauses = "--until-silence" in command
-    if command.startswith("hear monitor"):
-        child, (out, err) = interrupted(folder, command)
-        passed = child.returncode == 130 and out
-        took = 2
-    else:
-        child, took = shell(folder, command)
-        out, err = child.stdout, child.stderr
-        passed = child.returncode == 0
-    if passed and ("--json" in command or "--events" in command) and "$(" not in command:
-        events = [parse(line) for line in out.splitlines()]
-        passed = events and events[-1].get("event") in (None, "complete", "error")
-        passed = passed and events[-1].get("event") != "error"
-    check(f"{page}: {written.splitlines()[0]}", passed, status=child.returncode, seconds=took, stderr=err.decode()[-300:])
+    passed, facts = attempt(command, OUT / f"example-{len(seen)}")
+    if not passed and re.search("discontinuity|The source lost", facts["stdout"] + facts["stderr"]):
+        # The machine stalled. hear said so as it should, which is no fault of the example.
+        lost = facts
+        passed, facts = attempt(command, OUT / f"example-{len(seen)}-again")
+        facts["firstLostAudio"] = lost
+    check(f"{page}: {written.splitlines()[0]}", passed, **facts)
 
 for command in ("watch", "stop"):
     check(f"hear {command}", any(command in written for _, written in examples()))

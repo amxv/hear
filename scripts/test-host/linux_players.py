@@ -112,13 +112,18 @@ _, listed = run("apps")
 check("its process is one that hear apps lists", any(app["pid"] == mpv.pid for app in listed["apps"]), listed=listed)
 tell("set_property", "pause", True)
 _, result, _ = until("paused", "A title")
+# mpv says that it is paused shortly before its position stops.
+time.sleep(0.5)
+_, settled, _ = now()
+time.sleep(0.5)
 _, again, _ = now()
 check(
     "mpv paused",
-    result["players"][0]["state"] == "paused"
+    result["players"][0]["state"] == again["players"][0]["state"] == "paused"
     and result["players"][0]["title"] == "A title"
-    and result["players"][0]["positionSeconds"] == again["players"][0]["positionSeconds"],
+    and settled["players"][0]["positionSeconds"] == again["players"][0]["positionSeconds"],
     result=result,
+    later=[answer["players"][0]["positionSeconds"] for answer in (settled, again)],
 )
 mpv.send_signal(signal.SIGSTOP)
 status, error, took = now()

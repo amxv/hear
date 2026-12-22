@@ -18,7 +18,7 @@ This page describes development builds of hear 0.1.0 as of December 2026. **Test
 | | macOS 14.2 to 26 | Unverified | |
 | Linux, PipeWire 0.3.65 or later | Default output, `--device` | Tested | Ubuntu 24.04, Debian 12 and 13 on x86-64, with virtual outputs |
 | | One application | Tested | The same. Another playing application was more than 170 dB down |
-| | On ARM64 | Unverified on real hardware | Debian 12 under emulation |
+| | On ARM64 | Unverified on real hardware | Debian 12 under emulation. On an ARM64 server hear only started and read a file |
 | Windows 10 version 2004 or later | Default output, `--device` | Unverified | |
 | Windows 11, Server 2022 or later | One application | Unverified | On Windows Server 2025 recording a silent program starts, stops and notices its exit. No sound was ever recorded |
 | Older Windows | One application | Refused as `unsupported` | By a unit test only |
@@ -34,6 +34,15 @@ On Linux no real sound card and no full desktop session was used. Recording from
 | `watch`, `last`, `status`, `stop` | Tested with one application, for 30 minutes | Tested, for 30 minutes | Tested with a simulated source and a silent program |
 | A second user who tries to reach a watch | Unverified | Tested, refused | Unverified |
 | `info`, `cut`, `convert` | Tested with FFmpeg 7.1 | Tested with FFmpeg 6.1 | Tested on Windows Server 2025 |
+
+## Installation
+
+| Way | Tested | Unverified |
+|---|---|---|
+| Archive | Unpacked and started on all five systems. Recorded on a Mac with Apple silicon and on Linux x86-64 | Archives that a browser downloaded |
+| npm | Linux x86-64 with npm 11 and 12, macOS with Apple silicon | Windows, an Intel Mac, Linux on ARM64 |
+
+All of this was tried before the first release, with archives from the same build machines and a stand-in for the download server.
 
 ## Permissions
 

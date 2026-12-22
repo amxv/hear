@@ -121,7 +121,7 @@ check(
     "changed default leaves the recording in place",
     late and ready["target"]["id"] == "hear_test" and levels[0][1000] > -9 and levels[1][1700] > -9
     and all(level[2300] < -48 for level in levels),
-    target=last.get("target"),
+    result=last,
     levels=levels,
 )
 
