@@ -60,6 +60,9 @@ where things live, the contracts to preserve and how to verify a change.
   some crates leave out of what they publish.
 - `scripts/check_release.py`: checks built or published archives and the npm package,
   and runs the program for this machine.
+- `scripts/npm-apple-silicon.mjs`: changes the npm installer that dist generates, so
+  that Apple silicon with Node under Rosetta works and an Intel Mac is refused.
+  `.github/workflows/publish-npm.yml` runs it before it publishes.
 - `scripts/bench/`: measurements to repeat on one machine. `live.py` measures how fast
   live commands react and what they use, `cuts.py` compares ways to cut.
 - `docs/`: a separate Astro/ZueDocs workspace with its own Bun lockfile, published at

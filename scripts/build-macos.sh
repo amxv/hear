@@ -2,7 +2,7 @@
 # Cross-compiles a macOS binary on the Linux sandbox for testing on a Mac.
 # Release archives are built natively in GitHub Actions instead.
 #
-# usage: build-macos.sh [aarch64-apple-darwin|x86_64-apple-darwin] [CARGO ARGS...]
+# usage: build-macos.sh [CARGO ARGS...]
 #
 # The capture library contains one Objective-C file, so this needs Apple's
 # headers: run scripts/send-macos-sdk.sh on the Mac once per sandbox. clang links
@@ -11,8 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-target="${1:-aarch64-apple-darwin}"
-shift || true
+target=aarch64-apple-darwin
 archive="$HOME/.hear-build/macos-sdk.tar.xz"
 if [[ ! -f "$archive" ]]; then
   echo "This sandbox has no macOS SDK. On the Mac, run scripts/send-macos-sdk.sh." >&2

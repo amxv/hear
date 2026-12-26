@@ -22,7 +22,7 @@ This page describes hear 0.1.0 as of December 2026. Unless it says otherwise, th
 |---|---|---|---|
 | macOS 14.2 or later | Default output, `--device` | Tested | macOS 27.2 on Apple silicon, built-in speakers and one display |
 | | One application | Tested, on the default output only | The same. Another playing application was more than 140 dB down |
-| | On an Intel Mac | Unverified | The Intel build recorded under Rosetta only |
+| | On an Intel Mac | Not supported | 0.1.0 is the last release with an Intel build. It recorded under Rosetta only |
 | | macOS 14.2 to 26 | Unverified | |
 | Linux, PipeWire 0.3.65 or later | Default output, `--device` | Tested | Ubuntu 24.04, Debian 12 and 13 on x86-64, with virtual outputs |
 | | One application | Tested | The same. Another playing application was more than 170 dB down |
@@ -101,7 +101,7 @@ What `hear now` was tried with:
 
 | Way | Tested | Unverified |
 |---|---|---|
-| npm | The published 0.1.0 with npm 10, 11 and 12 on a Mac with Apple silicon. Linux x86-64 with npm 11 and 12 before the release, from a stand-in for the download server | Windows, an Intel Mac, Linux on ARM64 |
+| npm | The published 0.1.0 with npm 10, 11 and 12 on a Mac with Apple silicon. Linux x86-64 with npm 11 and 12 before the release, from a stand-in for the download server | Windows, Linux on ARM64 |
 | Archive | The published 0.1.0 downloaded with `curl`, checked and started on a Mac with Apple silicon. Before the release, archives from the same build machines were unpacked and started on all five systems, and recorded on a Mac with Apple silicon and on Linux x86-64 | Archives that a browser downloaded |
 
 ## When hear misses sound

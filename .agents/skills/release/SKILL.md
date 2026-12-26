@@ -6,7 +6,7 @@ allowed-tools: Bash, Read, Write, Edit
 
 # Release hear
 
-Pushing a version tag publishes: GitHub Actions builds five archives, creates the
+Pushing a version tag publishes: GitHub Actions builds four archives, creates the
 GitHub Release and publishes `@amxv/hear` to npm. Neither can be taken back
 completely, so tag only when the user asked for this release.
 
@@ -57,7 +57,7 @@ git diff --check
 ```
 
 `AGENTS.md` says where each of them runs and which live tests a Mac needs. `dist plan`
-must list five archives with checksums, the npm package and no install script.
+must list four archives with checksums, the npm package and no install script.
 
 Update `docs/src/content/docs/support.md` if something new was tested or stopped
 working. Confirm that the npm secret exists:

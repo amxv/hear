@@ -5,7 +5,9 @@ members = ["cargo:."]
 cargo-dist-version = "0.32.0"
 ci = ["github"]
 installers = ["npm"]
-publish-jobs = ["npm"]
+# Our own npm job: dist's installer takes a Node under Rosetta for an Intel Mac.
+publish-jobs = ["./publish-npm"]
+github-custom-job-permissions = { "publish-npm" = { contents = "read" } }
 install-path = "CARGO_HOME"
 npm-scope = "@amxv"
 npm-package = "hear"
@@ -17,7 +19,6 @@ min-glibc-version = { "*" = "2.34" }
 github-attestations = true
 targets = [
   "aarch64-apple-darwin",
-  "x86_64-apple-darwin",
   "aarch64-unknown-linux-gnu",
   "x86_64-unknown-linux-gnu",
   "x86_64-pc-windows-msvc",

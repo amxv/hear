@@ -40,7 +40,7 @@ dist plan
 dist generate
 ```
 
-A release consists of an archive with a checksum and an attestation for each of five systems, and of the npm package `@amxv/hear`, which downloads the matching archive. `publish = false` keeps both crates off crates.io.
+A release consists of an archive with a checksum and an attestation for each of four systems, and of the npm package `@amxv/hear`, which downloads the matching archive. `publish = false` keeps both crates off crates.io.
 
 Pushing a version tag publishes. Follow `.agents/skills/release/SKILL.md` and never push a tag for any other reason.
 

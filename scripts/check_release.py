@@ -41,8 +41,7 @@ CONFIG = tomllib.loads((ROOT / "dist-workspace.toml").read_text())["dist"]
 OLDEST_GLIBC = (2, 34)
 # Homes of people, not of the machines that build releases, and test-only code.
 PRIVATE = re.compile(rb"[/\\](?:Users|home)[/\\](?!runner(?:admin)?[/\\])[\w.-]+[/\\]|HEAR_TEST_SOURCE|rust-cli-template|mycli|audiotee")
-MACHINES = {("Darwin", "arm64"): "aarch64-apple-darwin", ("Darwin", "x86_64"): "x86_64-apple-darwin",
-            ("Linux", "aarch64"): "aarch64-unknown-linux-gnu", ("Linux", "x86_64"): "x86_64-unknown-linux-gnu",
+MACHINES = {("Darwin", "arm64"): "aarch64-apple-darwin", ("Linux", "aarch64"): "aarch64-unknown-linux-gnu", ("Linux", "x86_64"): "x86_64-unknown-linux-gnu",
             ("Windows", "AMD64"): "x86_64-pc-windows-msvc"}  # fmt: skip
 failures = 0
 

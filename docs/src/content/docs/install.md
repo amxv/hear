@@ -85,7 +85,6 @@ Every [release](https://github.com/amxv/hear/releases) has one archive for each 
 | System | Archive |
 |---|---|
 | Mac with Apple silicon | `hear-aarch64-apple-darwin.tar.xz` |
-| Mac with Intel | `hear-x86_64-apple-darwin.tar.xz` |
 | Linux on x86-64 | `hear-x86_64-unknown-linux-gnu.tar.xz` |
 | Linux on ARM64 | `hear-aarch64-unknown-linux-gnu.tar.xz` |
 | Windows on x86-64 | `hear-x86_64-pc-windows-msvc.zip` |

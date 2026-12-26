@@ -6,6 +6,10 @@ category: Reference
 summary: User-facing release history.
 ---
 
+## Unreleased
+
+- hear needs a Mac with Apple silicon. There are no more builds for Intel Macs.
+
 ## 0.1.0 (2026-12-22)
 
 The first [release](https://github.com/amxv/hear/releases/tag/v0.1.0).
